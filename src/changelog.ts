@@ -8,6 +8,15 @@ export type ChangeEntry = {
 
 export const CHANGELOG: ChangeEntry[] = [
   {
+    version: '1.166',
+    date: '2026-11-28',
+    title: 'Aviso de versión nueva en las notificaciones',
+    changes: [
+      'La app revisa GitHub cada ~15 minutos, incluso cerrada, y muestra una notificación cuando hay una versión nueva; al tocarla se abre la pantalla para instalarla.',
+      'Android 13 o superior pide permiso para mostrar notificaciones: acéptalo para recibir el aviso.',
+    ],
+  },
+  {
     version: '1.165',
     date: '2026-11-28',
     title: 'Escaneo de red en el módulo del técnico',

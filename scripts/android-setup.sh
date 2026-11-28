@@ -12,17 +12,24 @@ addperm CAMERA
 addperm ACCESS_FINE_LOCATION
 addperm ACCESS_COARSE_LOCATION
 addperm ACCESS_NETWORK_STATE        # escaneo de red: leer IP y puerta de enlace
+addperm POST_NOTIFICATIONS         # aviso de versión nueva
+addperm RECEIVE_BOOT_COMPLETED      # reprogramar la revisión al reiniciar
 addperm REQUEST_INSTALL_PACKAGES    # actualización obligatoria: abrir el instalador del APK
 grep -q "android.hardware.camera" "$MANIFEST" || sed -i 's#<application#<uses-feature android:name="android.hardware.camera" android:required="false" />\n    <application#' "$MANIFEST"
 
 # Componentes nativos: escaneo de red y actualización (copiados desde native/android)
 JAVA_DIR=android/app/src/main/java/com/soporteit/cctv
 mkdir -p "$JAVA_DIR" "$RES/xml"
-cp native/android/NetScanPlugin.java native/android/AppUpdatePlugin.java native/android/UpdateFileProvider.java native/android/MainActivity.java "$JAVA_DIR/"
+cp native/android/NetScanPlugin.java native/android/AppUpdatePlugin.java native/android/UpdateFileProvider.java native/android/UpdateCheckService.java native/android/UpdateBootReceiver.java native/android/MainActivity.java "$JAVA_DIR/"
 cp native/android/update_paths.xml "$RES/xml/update_paths.xml"
 # Proveedor de archivos para que el instalador pueda leer el APK descargado
 if ! grep -q "update_paths" "$MANIFEST"; then
   sed -i 's#</application>#    <provider android:name="com.soporteit.cctv.UpdateFileProvider" android:authorities="${applicationId}.updates" android:exported="false" android:grantUriPermissions="true"><meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths" /></provider>\n    </application>#' "$MANIFEST"
+fi
+
+# Revisión en segundo plano de versiones nuevas (servicio + receptor de arranque)
+if ! grep -q "UpdateCheckService" "$MANIFEST"; then
+  sed -i 's#</application>#    <service android:name="com.soporteit.cctv.UpdateCheckService" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />\n    <receiver android:name="com.soporteit.cctv.UpdateBootReceiver" android:exported="true"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter></receiver>\n    </application>#' "$MANIFEST"
 fi
 
 # Versión del APK: nombre desde el histórico (src/changelog.ts) y número de compilación (GitHub Actions: BUILD_NUMBER)
@@ -31,6 +38,11 @@ VERSION_NAME=${VERSION_NAME:-1.0}
 VERSION_CODE=${BUILD_NUMBER:-1}
 GRADLE=android/app/build.gradle
 sed -i -E "s/versionCode [0-9]+/versionCode $VERSION_CODE/; s/versionName \"[^\"]*\"/versionName \"$VERSION_NAME\"/" "$GRADLE"
+# Si falta la llave de firma, se crea una (la compilación no falla; para actualizar hay que conservar la misma llave).
+if [ ! -f signing/soporte-it.keystore ] && command -v keytool >/dev/null 2>&1; then
+  mkdir -p signing
+  keytool -genkeypair -keystore signing/soporte-it.keystore -alias soporteit -storepass soporteit -keypass soporteit -keyalg RSA -keysize 2048 -validity 11000 -dname "CN=Soporte IT CCTV, O=Soporte IT, C=PA"
+fi
 # Firma fija: Android solo deja actualizar una app si el APK nuevo está firmado con la MISMA llave que el instalado.
 # Sin esto, cada compilación de GitHub usaría una llave de pruebas distinta y las actualizaciones fallarían.
 if ! grep -q "soporte-it.keystore" "$GRADLE"; then

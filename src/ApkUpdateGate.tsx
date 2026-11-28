@@ -8,6 +8,7 @@ import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor
 type Latest = { build: number; name: string; notes: string; apkUrl: string };
 type UpdatePlugin = {
   downloadAndInstall(o: { url: string }): Promise<void>;
+  scheduleBackgroundCheck(o: { repo: string }): Promise<void>;
   addListener(ev: 'progress', cb: (e: { percent: number }) => void): Promise<PluginListenerHandle>;
 };
 
@@ -56,6 +57,12 @@ export default function ApkUpdateGate() {
   useEffect(() => {
     if (!native) return;
     void check(true);
+    // aviso en la barra de notificaciones aunque la app esté cerrada
+    try {
+      void registerPlugin<UpdatePlugin>('AppUpdate').scheduleBackgroundCheck({ repo: REPO }).catch(() => undefined);
+    } catch {
+      /* sin plugin nativo */
+    }
     const t = window.setInterval(() => void check(), CHECK_EVERY_MS);
     const vis = () => document.visibilityState === 'visible' && void check();
     document.addEventListener('visibilitychange', vis);

@@ -18,6 +18,9 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import android.app.job.JobInfo;
+import android.app.job.JobScheduler;
+import android.content.ComponentName;
 
 /** Descarga el APK nuevo (publicado en GitHub Releases) y abre el instalador de Android. */
 @CapacitorPlugin(name = "AppUpdate")
@@ -34,6 +37,30 @@ public class AppUpdatePlugin extends Plugin {
         } catch (Exception e) {
             call.reject("No se pudo leer la versión instalada.");
         }
+    }
+
+    /** Programa la revisión en segundo plano y pide permiso para mostrar notificaciones (Android 13+). */
+    @PluginMethod
+    public void scheduleBackgroundCheck(PluginCall call) {
+        String repo = call.getString("repo", "");
+        getContext().getSharedPreferences(UpdateCheckService.PREFS, Context.MODE_PRIVATE).edit().putString("repo", repo).apply();
+        schedule(getContext());
+        if (Build.VERSION.SDK_INT >= 33 && getActivity() != null
+            && getContext().checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+            getActivity().requestPermissions(new String[] { "android.permission.POST_NOTIFICATIONS" }, 7002);
+        }
+        call.resolve();
+    }
+
+    static void schedule(Context ctx) {
+        JobScheduler js = (JobScheduler) ctx.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+        if (js == null) return;
+        JobInfo job = new JobInfo.Builder(7001, new ComponentName(ctx, UpdateCheckService.class))
+            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+            .setPeriodic(15 * 60 * 1000L)
+            .setPersisted(true)
+            .build();
+        js.schedule(job);
     }
 
     /** Descarga el APK a la carpeta de caché y lanza la instalación. */
