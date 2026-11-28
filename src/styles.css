@@ -2859,3 +2859,26 @@ button, a, select, summary, label { touch-action: manipulation; }
 .local-auth-pw .amplify-field__show-password { cursor: pointer; padding: 0 12px; }
 [data-amplify-authenticator] [data-amplify-container] { display: block; }
 [data-amplify-authenticator] [data-amplify-container] [data-amplify-router] { width: 100%; box-sizing: border-box; }
+
+/* Escaneo de red */
+.ns-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 14px; }
+.ns-info > div { display: flex; flex-direction: column; min-width: 0; }
+.ns-info strong { overflow-wrap: anywhere; }
+.ns-opts { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.ns-opts label { display: flex; gap: 8px; align-items: center; font-weight: 400; }
+.ns-bar { height: 8px; border-radius: 4px; background: rgba(128, 128, 128, 0.25); overflow: hidden; margin-bottom: 4px; }
+.ns-bar > div { height: 100%; background: #2563eb; transition: width 0.2s; }
+.ns-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ns-item { border: 1px solid rgba(128, 128, 128, 0.3); border-radius: 10px; padding: 10px 12px; }
+.ns-top { display: flex; gap: 10px; align-items: center; }
+.ns-ico { font-size: 26px; }
+.ns-ports { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ns-port { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: rgba(37, 99, 235, 0.12); }
+.ns-new { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: #16a34a; color: #fff; }
+.ns-hist { width: 100%; text-align: left; border: 0; padding: 0; }
+.ns-sub { margin: 8px 0 0; padding-left: 18px; font-size: 13px; }
+
+/* Actualización obligatoria del APK */
+.apk-gate { position: fixed; inset: 0; z-index: 2147483000; background: rgba(15, 23, 42, 0.92); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.apk-gate-box { background: var(--card, #fff); color: var(--text, #111); border-radius: 16px; padding: 20px; max-width: 420px; width: 100%; text-align: center; max-height: 92vh; overflow: auto; }
+.apk-gate-notes { text-align: left; white-space: pre-wrap; font: inherit; font-size: 13px; background: rgba(128, 128, 128, 0.12); border-radius: 10px; padding: 10px; margin: 0; max-height: 30vh; overflow: auto; }

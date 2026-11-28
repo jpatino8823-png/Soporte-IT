@@ -38,5 +38,8 @@ export default defineConfig({
   server: { host: '0.0.0.0', port: 3000, hmr: process.env.DISABLE_HMR !== 'true' },
   define: {
     __APP_VERSION__: JSON.stringify(BUILD_ID),
+    // GitHub Actions define BUILD_NUMBER (número de ejecución) y UPDATE_REPO (usuario/repositorio): sirven para la actualización del APK.
+    __BUILD_NUMBER__: JSON.stringify(Number(process.env.BUILD_NUMBER ?? 0)),
+    __UPDATE_REPO__: JSON.stringify(process.env.UPDATE_REPO ?? ''),
   },
 });

@@ -17,19 +17,46 @@ App web (React + Vite) con **Firebase** (cuentas, base de datos y fotos en la nu
 
 ## B. Obtener el APK (sin instalar Android Studio)
 
-Al subir el código, GitHub compila el APK solo (`.github/workflows/android-apk.yml`), en unos 5-10 minutos:
+Al subir el código, GitHub compila el APK solo (`.github/workflows/android-apk.yml`, 5-10 minutos) y lo publica como una
+**versión (Release)** del repositorio:
 
-1. En el repositorio abre la pestaña **Actions** → **Compilar APK de Android** (si no corrió, botón **Run workflow**).
-2. Cuando termine en verde, entra a esa ejecución y descarga **soporte-it-cctv-apk** (es un .zip con `app-debug.apk`).
-3. Pasa el `app-debug.apk` al celular y ábrelo. Android pedirá permitir "instalar apps de origen desconocido" para ese
-   navegador o administrador de archivos.
-4. Cada vez que cambies el código y hagas `git push`, se genera un APK nuevo.
+1. En el repositorio entra a **Releases** (columna derecha) y abre la más reciente (`build-N`).
+2. Descarga `Soporte-IT-vX.XXX-bN.apk` desde el celular (o pásalo desde la PC) y ábrelo. Android pedirá permitir instalar apps
+   de ese origen.
+3. También queda como archivo en **Actions → ejecución → Artifacts**.
+
+> **Primera vez:** si ya tenías instalado un APK anterior, desinstálalo antes. Los APK nuevos van firmados con una llave fija
+> (`signing/soporte-it.keystore`) distinta a la de los de prueba anteriores, y Android no deja actualizar sobre una llave distinta.
+
+### Actualización obligatoria
+
+Cada `git push` genera una versión nueva (`build-N`, con N creciente). La app instalada consulta la última versión de
+GitHub al abrirla, al volver a ella y cada 10 minutos. Si hay una más nueva muestra una pantalla **que no se puede cerrar**:
+«Hay una versión nueva» → **Descargar e instalar** → Android abre el instalador → **Instalar**. Android no permite instalar sin
+que el usuario toque «Instalar»; la primera vez también pide permitir «instalar apps desconocidas» para Soporte IT.
+
+- El repositorio debe ser **público** (la app lo consulta sin contraseña). Con un repositorio privado no hay aviso de
+  actualización; el APK se sigue pudiendo descargar a mano desde Releases.
+- La llave de firma está en el repositorio: solo sirve para que las actualizaciones encajen. Si el repositorio es público,
+  cualquiera podría firmar un APK con ella; para un uso más estricto, firma con tu propia llave guardada en *Secrets*.
+
+### Versiones e historial de cambios
+
+- El nombre de la versión (p. ej. `1.165`) sale de la primera entrada de `src/changelog.ts`; el número de compilación es el
+  número de ejecución de GitHub. Esa entrada se muestra en la app (Versiones) y como **notas de cada Release**.
+- Para sacar una versión nueva: agrega arriba de `CHANGELOG` en `src/changelog.ts` una entrada (versión, fecha, título, cambios)
+  y haz `git push`.
 
 También puedes generarlo en tu PC con Android Studio: `npm install`, `npm run android:add` (una vez), `npm run android:sync`,
 `npm run android:open` y Build → Build APK.
 
-El APK es de depuración (firmado con la llave de pruebas de Android): sirve para instalar en tus equipos. Para publicarlo en
-Google Play hay que firmar una versión *release* con tu propia llave.
+## Escaneo de red (módulo del técnico)
+
+Herramientas → **Escaneo de red** (en el teléfono: ☰ Más). Lee tu IP y puerta de enlace, busca equipos en un rango
+(`192.168.1.0/24` o `192.168.1.10-50`), revisa puertos de CCTV (RTSP 554, Hikvision 8000, Dahua 37777, DVR 34567…) y sugiere
+qué es cada equipo. Guarda un historial y marca equipos nuevos o que ya no aparecen. Funciona solo en la app de Android: un
+navegador no puede abrir conexiones a la red local. Detecta equipos por conexión TCP (no ping ni MAC: Android no lo permite).
+Escanea solo redes propias o con permiso del cliente.
 
 ## C. Configurar Firebase
 

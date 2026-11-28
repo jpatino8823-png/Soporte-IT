@@ -5,6 +5,13 @@ on:
     branches: [main, master]
   workflow_dispatch: # también se puede lanzar a mano: pestaña Actions → "Compilar APK de Android" → Run workflow
 
+permissions:
+  contents: write # necesario para publicar la versión (Release) con el APK
+
+env:
+  BUILD_NUMBER: ${{ github.run_number }}   # número de compilación: sube solo en cada ejecución
+  UPDATE_REPO: ${{ github.repository }}    # de aquí descarga la app las actualizaciones
+
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -40,9 +47,30 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      - name: Subir APK
+      - name: Nombre del APK y notas de la versión
+        id: ver
+        run: |
+          VERSION=$(node scripts/release-notes.mjs)
+          APK="Soporte-IT-v${VERSION}-b${BUILD_NUMBER}.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$APK"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "apk=$APK" >> "$GITHUB_OUTPUT"
+
+      - name: Guardar APK en la ejecución
         uses: actions/upload-artifact@v4
         with:
           name: soporte-it-cctv-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ steps.ver.outputs.apk }}
           if-no-files-found: error
+
+      # La app instalada consulta "la última versión" (Release). Cada ejecución publica la suya (build-N)
+      # y las apps con un número menor muestran la pantalla de actualización obligatoria.
+      - name: Publicar versión (Release)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: v${{ steps.ver.outputs.version }} · compilación ${{ github.run_number }}
+          body_path: RELEASE_NOTES.md
+          files: ${{ steps.ver.outputs.apk }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true

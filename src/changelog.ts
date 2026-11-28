@@ -8,6 +8,27 @@ export type ChangeEntry = {
 
 export const CHANGELOG: ChangeEntry[] = [
   {
+    version: '1.165',
+    date: '2026-11-28',
+    title: 'Escaneo de red en el módulo del técnico',
+    changes: [
+      'Nuevo módulo «Escaneo de red» (Herramientas): muestra tu IP, la puerta de enlace y busca los equipos encendidos en la red Wi‑Fi (por ejemplo 192.168.1.0/24 o 192.168.1.10-50).',
+      'Revisa puertos comunes de CCTV y servicios (RTSP 554, Hikvision 8000, Dahua 37777, DVR 34567, HTTP/HTTPS, SMB, escritorio remoto, impresoras) y sugiere qué es cada equipo: cámara/NVR, router, impresora, PC.',
+      'Guarda un historial de escaneos y marca los equipos nuevos o que ya no aparecen respecto al escaneo anterior. Se puede copiar el resultado.',
+      'Solo funciona en la app de Android (un navegador no puede escanear la red local).',
+    ],
+  },
+  {
+    version: '1.164',
+    date: '2026-11-28',
+    title: 'App de Android (APK) con actualización obligatoria',
+    changes: [
+      'La app ahora se instala en Android como APK, con datos y cuentas en Firebase para trabajar con varios usuarios y equipos.',
+      'Cuando se publica una versión nueva en GitHub, la app instalada lo detecta al abrirla, muestra una pantalla de «Hay una versión nueva» que no se puede cerrar y descarga e instala el APK nuevo.',
+      'Cada APK lleva su número de versión y de compilación; este histórico se publica también como notas de cada versión en GitHub.',
+    ],
+  },
+  {
     version: '1.163',
     date: '2026-11-17',
     title: 'Diagnóstico de errores en iPad antiguo',

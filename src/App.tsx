@@ -24,6 +24,7 @@ import PcSpecs from './PcSpecs';
 import BusinessCard from './BusinessCard';
 import Manuals from './Manuals';
 import NetTest from './NetTest';
+import NetScan from './NetScan';
 import Billing from './Billing';
 import RemoteSessions from './RemoteSessions';
 import WorkOrders from './WorkOrders';
@@ -69,6 +70,7 @@ export default function App({
   const [showHistory, setShowHistory] = useState(false);
   const [showUpdates, setShowUpdates] = useState(false);
   const [showNet, setShowNet] = useState(false);
+  const [showScan, setShowScan] = useState(false);
   const [showClients, setShowClients] = useState(false);
   const [showCard, setShowCard] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
@@ -245,6 +247,7 @@ export default function App({
       setShowHistory(false);
       setShowUpdates(false);
       setShowNet(false);
+      setShowScan(false);
       setShowClients(false);
       setShowCard(false);
       setShowPre(false);
@@ -377,7 +380,7 @@ export default function App({
   }
 
   // Navegación del módulo técnico: una sola sección visible a la vez.
-  type Section = 'home' | 'history' | 'inv' | 'specs' | 'manuals' | 'income' | 'billing' | 'efact' | 'remote' | 'orders' | 'chat' | 'pre' | 'banks' | 'products' | 'updates' | 'net' | 'guest' | 'card' | 'clients' | 'profile';
+  type Section = 'home' | 'history' | 'inv' | 'specs' | 'manuals' | 'income' | 'billing' | 'efact' | 'remote' | 'orders' | 'chat' | 'pre' | 'banks' | 'products' | 'updates' | 'net' | 'scan' | 'guest' | 'card' | 'clients' | 'profile';
   const goTo = (sec: Section) => {
     setShowHistory(sec === 'history');
     setShowInv(sec === 'inv');
@@ -395,6 +398,7 @@ export default function App({
     setShowProducts(sec === 'products');
     setShowUpdates(sec === 'updates');
     setShowNet(sec === 'net' && !!me?.isTech); // solo el técnico
+    setShowScan(sec === 'scan' && !!me?.isTech); // solo el técnico
     setShowClients(sec === 'clients' && !!me?.isTech); // solo el técnico entra a Clientes
     setShowCard(sec === 'card');
     setShowProfile(sec === 'profile');
@@ -441,6 +445,8 @@ export default function App({
           ? 'clients'
           : showNet
           ? 'net'
+          : showScan
+          ? 'scan'
           : showUpdates
           ? 'updates'
           : showHistory
@@ -466,6 +472,7 @@ export default function App({
     { id: 'profile', icon: '👤', label: 'Mi perfil' },
     { id: 'card', icon: '🪪', label: 'Tarjeta digital' },
     { id: 'net', icon: '📡', label: 'Red y velocidad' },
+    { id: 'scan', icon: '🛰️', label: 'Escaneo de red' },
     { id: 'updates', icon: '🆕', label: 'Versiones' },
   ];
 
@@ -487,6 +494,7 @@ export default function App({
     products: 'Agrega tus productos con su precio: aparecen para tocar y agregar al cotizar y al facturar.',
     banks: 'Toca una cuenta para modificarla o agrega una nueva.',
     updates: 'Toca una versión para ver u ocultar sus cambios.',
+    scan: 'Escanea la red Wi‑Fi a la que está conectado el teléfono: equipos encendidos, cámaras/NVR, impresoras, puertos abiertos y cambios respecto al escaneo anterior (solo en la app de Android).',
     net: 'Ping automático a 8.8.8.8 mientras este módulo está abierto y test de velocidad de descarga y subida.',
     clients: 'Usuarios registrados en la app (clientes y técnicos): toca Editar para ponerles nombre y apellido; así lo verán en su módulo.',
     profile: 'Tu nombre y tu WhatsApp: los ven tus clientes y salen en cotizaciones, preinspecciones y órdenes de trabajo.',
@@ -527,6 +535,8 @@ export default function App({
       <Clients tickets={tickets} />
     ) : activeSection === 'net' && !!me?.isTech ? (
       <NetTest />
+    ) : activeSection === 'scan' && !!me?.isTech ? (
+      <NetScan />
     ) : activeSection === 'updates' ? (
       <UpdateHistory onBack={() => goTo('home')} />
     ) : activeSection === 'history' ? (

@@ -4,6 +4,7 @@ import ReactDOM from 'react-dom/client';
 import { initDb, setCloudMode } from './local/db';
 import { cloudEnabled } from './local/cloud';
 import { initAuth } from './local/auth';
+import ApkUpdateGate from './ApkUpdateGate';
 import Root from './Root';
 import UpdateBanner from './UpdateBanner';
 import './styles.css';
@@ -28,6 +29,7 @@ initDb()
     <React.StrictMode>
       <UpdateBanner />
       <Root />
+      <ApkUpdateGate />
     </React.StrictMode>,
   );
 });

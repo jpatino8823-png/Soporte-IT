@@ -5,9 +5,38 @@ set -e
 MANIFEST=android/app/src/main/AndroidManifest.xml
 RES=android/app/src/main/res
 
-if ! grep -q "android.permission.CAMERA" "$MANIFEST"; then
-  sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n    <application#' "$MANIFEST"
+addperm() {
+  grep -q "android.permission.$1\"" "$MANIFEST" || sed -i "s#<application#<uses-permission android:name=\"android.permission.$1\" />\n    <application#" "$MANIFEST"
+}
+addperm CAMERA
+addperm ACCESS_FINE_LOCATION
+addperm ACCESS_COARSE_LOCATION
+addperm ACCESS_NETWORK_STATE        # escaneo de red: leer IP y puerta de enlace
+addperm REQUEST_INSTALL_PACKAGES    # actualización obligatoria: abrir el instalador del APK
+grep -q "android.hardware.camera" "$MANIFEST" || sed -i 's#<application#<uses-feature android:name="android.hardware.camera" android:required="false" />\n    <application#' "$MANIFEST"
+
+# Componentes nativos: escaneo de red y actualización (copiados desde native/android)
+JAVA_DIR=android/app/src/main/java/com/soporteit/cctv
+mkdir -p "$JAVA_DIR" "$RES/xml"
+cp native/android/NetScanPlugin.java native/android/AppUpdatePlugin.java native/android/UpdateFileProvider.java native/android/MainActivity.java "$JAVA_DIR/"
+cp native/android/update_paths.xml "$RES/xml/update_paths.xml"
+# Proveedor de archivos para que el instalador pueda leer el APK descargado
+if ! grep -q "update_paths" "$MANIFEST"; then
+  sed -i 's#</application>#    <provider android:name="com.soporteit.cctv.UpdateFileProvider" android:authorities="${applicationId}.updates" android:exported="false" android:grantUriPermissions="true"><meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths" /></provider>\n    </application>#' "$MANIFEST"
 fi
+
+# Versión del APK: nombre desde el histórico (src/changelog.ts) y número de compilación (GitHub Actions: BUILD_NUMBER)
+VERSION_NAME=$(node scripts/release-notes.mjs 2>/dev/null || true); rm -f RELEASE_NOTES.md
+VERSION_NAME=${VERSION_NAME:-1.0}
+VERSION_CODE=${BUILD_NUMBER:-1}
+GRADLE=android/app/build.gradle
+sed -i -E "s/versionCode [0-9]+/versionCode $VERSION_CODE/; s/versionName \"[^\"]*\"/versionName \"$VERSION_NAME\"/" "$GRADLE"
+# Firma fija: Android solo deja actualizar una app si el APK nuevo está firmado con la MISMA llave que el instalado.
+# Sin esto, cada compilación de GitHub usaría una llave de pruebas distinta y las actualizaciones fallarían.
+if ! grep -q "soporte-it.keystore" "$GRADLE"; then
+  sed -i '0,/^android {/s//android {\n    signingConfigs {\n        debug {\n            storeFile file("..\/..\/signing\/soporte-it.keystore")\n            storePassword "soporteit"\n            keyAlias "soporteit"\n            keyPassword "soporteit"\n        }\n    }/' "$GRADLE"
+fi
+echo "APK versión $VERSION_NAME (compilación $VERSION_CODE)"
 
 # Ícono: se genera desde public/icon-512.png (si ImageMagick está disponible). Si falla, queda el ícono por defecto.
 if command -v convert >/dev/null 2>&1 && [ -f public/icon-512.png ]; then
