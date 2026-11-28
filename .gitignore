@@ -3,6 +3,6 @@ dist
 .npm
 .env*
 *.log
-# El proyecto Android se genera con Capacitor (lo hace el workflow); si lo quieres versionar, quita esta línea.
-android/
+# El proyecto Android que genera Capacitor (solo en la raíz; NO afecta a native/android).
+/android/
 .DS_Store
