@@ -1,0 +1,5 @@
+{
+  "name": "Soporte Técnico y CCTV",
+  "description": "App de soporte técnico y CCTV: solicitudes, cotizaciones, facturas, órdenes de trabajo, preinspección, inventario y chat. Los datos se guardan en el navegador.",
+  "requestFramePermissions": ["camera", "geolocation", "clipboard-write"]
+}
