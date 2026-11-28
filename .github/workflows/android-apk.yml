@@ -1,0 +1,49 @@
+name: Compilar APK de Android
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch: # también se puede lanzar a mano: pestaña Actions → "Compilar APK de Android" → Run workflow
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Instalar dependencias
+        run: npm install --no-audit --no-fund
+
+      - name: Compilar la web
+        run: npm run build
+
+      - name: Crear el proyecto Android (Capacitor)
+        run: |
+          [ -d android ] || npx cap add android
+          bash scripts/android-setup.sh
+
+      - name: Copiar la web al proyecto Android
+        run: npx cap sync android
+
+      - name: Compilar APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Subir APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: soporte-it-cctv-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
