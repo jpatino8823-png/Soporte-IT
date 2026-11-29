@@ -16,6 +16,7 @@ export const CHANGELOG: ChangeEntry[] = [
       'Respaldo manual («Respaldar ahora») y automático: unos minutos después de los cambios y al menos una vez al día con la app abierta. Se conservan los últimos 14 respaldos.',
       'Restauración desde Drive: elige un respaldo y se mezcla con los datos actuales sin borrar nada.',
       'La app solo ve la carpeta que ella misma crea en Drive (permiso drive.file), no el resto de tus archivos.',
+      'Nuevo botón «Guardar copia en Drive (sin configurar nada)»: abre el menú de compartir del teléfono para guardar el respaldo en Drive sin ninguna configuración de Google.',
       'Corregido: el APK ya compila (faltaba copiar AppNotifier y BackgroundAlerts al proyecto Android).',
     ],
   },

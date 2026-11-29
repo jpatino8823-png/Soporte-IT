@@ -61,14 +61,15 @@ public class AppUpdatePlugin extends Plugin {
             }
             Uri uri = FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".updates", out);
             Intent i = new Intent(Intent.ACTION_SEND);
-            i.setType(Boolean.TRUE.equals(call.getBoolean("generic", false)) ? "application/pdf" : "message/rfc822");
+            String mime = call.getString("mime", "");
+            i.setType(!mime.isEmpty() ? mime : (Boolean.TRUE.equals(call.getBoolean("generic", false)) ? "application/pdf" : "message/rfc822"));
             String to = call.getString("to", "");
             if (!to.isEmpty()) i.putExtra(Intent.EXTRA_EMAIL, new String[] { to });
             i.putExtra(Intent.EXTRA_SUBJECT, call.getString("subject", ""));
             i.putExtra(Intent.EXTRA_TEXT, call.getString("body", ""));
             i.putExtra(Intent.EXTRA_STREAM, uri);
             i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            Intent chooser = Intent.createChooser(i, "Enviar por correo");
+            Intent chooser = Intent.createChooser(i, call.getString("title", "Enviar por correo"));
             chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
             ctx.startActivity(chooser);
             call.resolve();

@@ -185,6 +185,57 @@ export type BackupItem = { id: string; name: string; modifiedTime: string; size:
 
 type Snapshot = { app: 'soporte-it'; version: 1; createdAt: string; models: Record<string, Record<string, unknown>[]> };
 
+/** Lee todos los registros visibles para el técnico. */
+async function collectSnapshot(): Promise<{ snap: Snapshot; rows: number }> {
+  const snap: Snapshot = { app: 'soporte-it', version: 1, createdAt: new Date().toISOString(), models: {} };
+  let rows = 0;
+  for (const m of BACKUP_MODELS) {
+    try {
+      const res = await (client.models as any)[m].list();
+      const data = (res?.data ?? []) as Record<string, unknown>[];
+      if (data.length) {
+        snap.models[m] = data;
+        rows += data.length;
+      }
+    } catch {
+      /* modelo sin acceso o vacío: se omite */
+    }
+  }
+  return { snap, rows };
+}
+
+/**
+ * Respaldo SIN configurar nada en Google: genera el archivo y abre el menú de compartir de Android para elegir «Drive».
+ * (En un navegador descarga el archivo.) No es automático: hay que tocar «Guardar» en Drive cada vez.
+ */
+export async function shareBackup(): Promise<{ rows: number; name: string }> {
+  const { snap, rows } = await collectSnapshot();
+  const name = dayName();
+  const text = JSON.stringify(snap);
+  if (isNative()) {
+    const b64 = await new Promise<string>((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result).split(',')[1] ?? '');
+      r.onerror = () => reject(r.error);
+      r.readAsDataURL(new Blob([text], { type: 'application/json' }));
+    });
+    await registerPlugin<{ shareFile(o: { base64: string; filename: string; to: string; subject: string; body: string; mime: string; title: string }): Promise<void> }>('AppUpdate').shareFile({
+      base64: b64, filename: name, to: '', subject: name, body: 'Respaldo de Soporte IT', mime: 'application/json', title: 'Guardar respaldo en Drive',
+    });
+  } else {
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  }
+  saveCfg({ lastAt: new Date().toISOString(), lastOk: true, lastMsg: `${rows} registros (compartido)` });
+  return { rows, name };
+}
+
 let running = false;
 export const isBusy = () => running;
 
@@ -199,20 +250,7 @@ export async function backupNow(o: { interactive: boolean; files: boolean; onPro
     const root = await findOrCreateFolder(token, FOLDER_NAME);
 
     say('Leyendo la base de datos…');
-    const snap: Snapshot = { app: 'soporte-it', version: 1, createdAt: new Date().toISOString(), models: {} };
-    let rows = 0;
-    for (const m of BACKUP_MODELS) {
-      try {
-        const res = await (client.models as any)[m].list();
-        const data = (res?.data ?? []) as Record<string, unknown>[];
-        if (data.length) {
-          snap.models[m] = data;
-          rows += data.length;
-        }
-      } catch {
-        /* modelo sin acceso o vacío: se omite */
-      }
-    }
+    const { snap, rows } = await collectSnapshot();
 
     say(`Subiendo ${rows} registros a Drive…`);
     const name = dayName();

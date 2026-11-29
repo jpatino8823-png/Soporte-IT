@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { backupNow, disconnect, driveAvailable, friendlyError, getToken, listBackups, loadCfg, restoreBackup, saveCfg, type BackupItem, type DriveCfg } from './driveBackup';
+import { backupNow, shareBackup, disconnect, driveAvailable, friendlyError, getToken, listBackups, loadCfg, restoreBackup, saveCfg, type BackupItem, type DriveCfg } from './driveBackup';
 import { useOfflineStatus } from './offline';
 
 // Respaldo de la base de datos y de las fotos en Google Drive (solo técnico).
@@ -48,6 +48,13 @@ export default function DriveBackup({ onBack }: { onBack: () => void }) {
       setItems(null);
     });
 
+  const share = () =>
+    run(async () => {
+      setStatus('Preparando el respaldo…');
+      const r = await shareBackup();
+      setStatus(`✅ Respaldo listo (${r.rows} registros). Elige «Drive» y toca «Guardar».`);
+    });
+
   const showList = () =>
     run(async () => {
       setItems(await listBackups(true));
@@ -81,6 +88,14 @@ export default function DriveBackup({ onBack }: { onBack: () => void }) {
         <p className="muted" style={{ margin: 0 }}>
           Guarda una copia de la base de datos (solicitudes, clientes, facturas, cotizaciones, órdenes…) y de las fotos en tu Drive, en la carpeta
           «Soporte IT - Respaldo». La app solo ve esa carpeta, no el resto de tu Drive.
+        </p>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+          <button disabled={busy} onClick={() => void share()}>
+            📤 Guardar copia en Drive (sin configurar nada)
+          </button>
+        </div>
+        <p className="muted" style={{ margin: '6px 0 0' }}>
+          Abre el menú de compartir del teléfono: elige «Drive» y toca «Guardar». No pide permisos extra, pero es manual.
         </p>
         {!available && (
           <p role="alert" style={{ marginBottom: 0 }}>
