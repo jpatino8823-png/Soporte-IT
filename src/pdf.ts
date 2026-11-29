@@ -736,3 +736,234 @@ export function buildWorkOrderPdf(o: WorkOrderPdfData): Blob {
 
   return d.finish();
 }
+
+// ───────────────────────── Factura no fiscal ─────────────────────────
+export type InvoicePdfData = {
+  number: string;
+  createdAt?: string | null;
+  clientName: string;
+  phone?: string | null;
+  email?: string | null;
+  items: { description: string; qty: number; unitPrice: number }[];
+  itbmsApplies: boolean;
+  subtotal: number;
+  tax: number;
+  total: number;
+  paymentMethod?: string | null;
+  notes?: string | null;
+  logo?: PdfLogo | null;
+};
+
+export function buildInvoicePdf(f: InvoicePdfData): Blob {
+  const d = new Doc();
+  const L = 40;
+  const R = W - 40;
+  if (f.logo) {
+    d.logo = f.logo;
+    d.image(L, 34, 150, 150 * (f.logo.h / f.logo.w));
+  } else {
+    d.text(L, 52, BUSINESS.name, 17, { bold: true });
+    d.text(L, 68, BUSINESS.service, 9, { gray: true });
+    d.text(L, 81, `Técnico: ${getTechProfile().name} · WhatsApp: ${getTechProfile().whatsapp}`, 9, { gray: true });
+  }
+  d.text(R, 52, 'FACTURA NO FISCAL', 17, { bold: true, align: 'r' });
+  d.text(R, 68, f.number, 10, { align: 'r' });
+  d.text(R, 81, `Fecha: ${fmtDay(f.createdAt ?? new Date().toISOString())}`, 9, { gray: true, align: 'r' });
+  d.line(L, 105, R, 105);
+
+  let y = 126;
+  d.text(L, y, 'Cliente:', 10, { bold: true });
+  d.text(L + 50, y, f.clientName, 10);
+  y += 14;
+  const contact = [f.phone, f.email].filter(Boolean).join('  ·  ');
+  if (contact) {
+    d.text(L + 50, y, contact, 9, { gray: true });
+    y += 14;
+  }
+  y += 12;
+
+  const cQty = 360;
+  const cPrice = 450;
+  const cAmt = R - 6;
+  const header = () => {
+    d.fill(L, y - 12, R - L, 20, '0.90 0.93 0.97');
+    d.text(L + 6, y + 2, 'Descripción', 9, { bold: true });
+    d.text(cQty, y + 2, 'Cant.', 9, { bold: true, align: 'r' });
+    d.text(cPrice, y + 2, 'Precio', 9, { bold: true, align: 'r' });
+    d.text(cAmt, y + 2, 'Importe', 9, { bold: true, align: 'r' });
+    y += 22;
+  };
+  header();
+  for (const it of f.items) {
+    const lines = wrap(it.description, cQty - L - 50, 10);
+    const rowH = lines.length * 13 + 6;
+    if (y + rowH > H - 150) {
+      d.newPage();
+      y = 60;
+      header();
+    }
+    lines.forEach((l, i) => d.text(L + 6, y + i * 13, l, 10));
+    d.text(cQty, y, String(it.qty), 10, { align: 'r' });
+    d.text(cPrice, y, pdfMoney(it.unitPrice), 10, { align: 'r' });
+    d.text(cAmt, y, pdfMoney(it.qty * it.unitPrice), 10, { align: 'r' });
+    y += rowH;
+    d.line(L, y - 8, R, y - 8);
+  }
+  if (y > H - 170) {
+    d.newPage();
+    y = 60;
+  }
+  y += 10;
+  d.text(cPrice, y, 'Subtotal', 10, { align: 'r' });
+  d.text(cAmt, y, pdfMoney(f.subtotal), 10, { align: 'r' });
+  y += 15;
+  d.text(cPrice, y, `ITBMS (7%)${f.itbmsApplies ? '' : ' - no aplica'}`, 10, { align: 'r' });
+  d.text(cAmt, y, pdfMoney(f.tax), 10, { align: 'r' });
+  y += 8;
+  d.line(cPrice - 110, y, R, y);
+  y += 17;
+  d.text(cPrice, y, 'TOTAL', 13, { bold: true, align: 'r' });
+  d.text(cAmt, y, pdfMoney(f.total), 13, { bold: true, align: 'r' });
+  y += 28;
+  if (f.paymentMethod) {
+    d.text(L, y, 'Forma de pago:', 10, { bold: true });
+    d.text(L + 80, y, f.paymentMethod, 10);
+    y += 16;
+  }
+  if (f.notes?.trim()) {
+    d.text(L, y, 'Notas:', 10, { bold: true });
+    y += 14;
+    for (const l of wrap(f.notes, R - L, 9)) {
+      if (y > H - 80) {
+        d.newPage();
+        y = 60;
+      }
+      d.text(L, y, l, 9);
+      y += 12;
+    }
+  }
+  d.line(L, H - 62, R, H - 62);
+  d.text(L, H - 48, 'Documento sin validez fiscal. ¡Gracias por su preferencia!', 9, { gray: true });
+  d.text(L, H - 35, `${BUSINESS.name} · ${BUSINESS.service} · Técnico: ${getTechProfile().name} · WhatsApp: ${getTechProfile().whatsapp}`, 8, { gray: true });
+  return d.finish();
+}
+
+// ───────────────────────── Preinspección de cámaras ─────────────────────────
+export type PreinspectionPdfData = {
+  number: string;
+  clientName: string;
+  sections: { title: string; rows: { label: string; value: string }[] }[];
+  cameras: { type: string; qty: string; location: string }[];
+  cameraTotal: number;
+  notes?: string | null;
+  techName?: string | null;
+  techSignature?: PdfLogo | null;
+  clientSignature?: PdfLogo | null;
+  logo?: PdfLogo | null;
+};
+
+export function buildPreinspectionPdf(o: PreinspectionPdfData): Blob {
+  const d = new Doc();
+  const L = 40;
+  const R = W - 40;
+  const BOTTOM = H - 80;
+  if (o.logo) {
+    d.logo = o.logo;
+    d.image(L, 34, 150, 150 * (o.logo.h / o.logo.w));
+  } else {
+    d.text(L, 52, BUSINESS.name, 17, { bold: true });
+    d.text(L, 68, BUSINESS.service, 9, { gray: true });
+  }
+  d.text(R, 52, 'PREINSPECCIÓN', 17, { bold: true, align: 'r' });
+  d.text(R, 68, 'Instalación de cámaras de seguridad', 9, { align: 'r' });
+  d.text(R, 81, o.number, 9, { gray: true, align: 'r' });
+  d.line(L, 105, R, 105);
+
+  let y = 126;
+  const nextPage = () => {
+    d.newPage();
+    d.text(L, 40, `Preinspección ${o.number} · ${o.clientName} (continuación)`, 8.5, { gray: true });
+    d.line(L, 48, R, 48);
+    y = 68;
+  };
+  const ensure = (h: number) => {
+    if (y + h > BOTTOM) nextPage();
+  };
+  const heading = (t: string) => {
+    ensure(40);
+    y += 4;
+    d.fill(L, y - 11, R - L, 16, '0.90 0.93 0.97');
+    d.text(L + 6, y + 1, t, 10, { bold: true });
+    y += 19;
+  };
+  const pair = (k: string, v: string, keyW = 170) => {
+    const kl = wrap(k, keyW - 8, 9.5, true);
+    const vl = wrap(v || '-', R - L - keyW - 8, 9.5);
+    const n = Math.max(kl.length, vl.length);
+    ensure(n * 12.5 + 2);
+    kl.forEach((l, i) => d.text(L + 4, y + i * 12.5, l, 9.5, { bold: true }));
+    vl.forEach((l, i) => d.text(L + keyW, y + i * 12.5, l, 9.5));
+    y += n * 12.5 + 2;
+  };
+
+  const first = o.sections[0];
+  if (first) {
+    heading(first.title);
+    for (const r of first.rows) pair(r.label, r.value);
+  }
+  heading('Cámaras');
+  if (o.cameras.length) {
+    for (const c of o.cameras) {
+      const lines = wrap(c.location || '-', R - L - 250, 9.5);
+      ensure(lines.length * 12.5 + 2);
+      d.text(L + 6, y, c.type || '-', 9.5);
+      d.text(L + 214, y, `x${c.qty || '-'}`, 9.5, { align: 'r' });
+      lines.forEach((l, i) => d.text(L + 232, y + i * 12.5, l, 9.5));
+      y += lines.length * 12.5 + 2;
+    }
+    ensure(16);
+    d.line(L, y - 2, R, y - 2);
+    y += 10;
+    d.text(L + 6, y, 'Total de cámaras', 9.5, { bold: true });
+    d.text(L + 214, y, String(o.cameraTotal), 9.5, { bold: true, align: 'r' });
+    y += 14;
+  } else {
+    d.text(L + 6, y, 'Sin cámaras registradas.', 9.5, { gray: true });
+    y += 14;
+  }
+  for (const sec of o.sections.slice(1)) {
+    heading(sec.title);
+    for (const r of sec.rows) pair(r.label, r.value);
+  }
+  if (o.notes?.trim()) {
+    heading('Observaciones');
+    for (const l of wrap(o.notes, R - L - 8, 9.5)) {
+      ensure(13);
+      d.text(L + 4, y, l, 9.5);
+      y += 12.5;
+    }
+  }
+
+  if (y + 118 > H - 68) nextPage();
+  y += 18;
+  const boxW = 210;
+  const sigH = 54;
+  const slots: { x: number; img: PdfLogo | null | undefined; label: string; name?: string | null }[] = [
+    { x: L + 10, img: o.techSignature, label: 'Firma del técnico', name: o.techName },
+    { x: R - boxW - 10, img: o.clientSignature, label: 'Firma del cliente', name: o.clientName },
+  ];
+  for (const s of slots) {
+    if (s.img) {
+      const n = d.extra.push(s.img) - 1;
+      const w = Math.min(boxW, sigH * (s.img.w / s.img.h));
+      d.imageN(n, s.x + (boxW - w) / 2, y, w, w / (s.img.w / s.img.h));
+    }
+    d.line(s.x, y + sigH + 4, s.x + boxW, y + sigH + 4);
+    d.text(s.x + boxW / 2 - width(clean(s.label), 9, true) / 2, y + sigH + 17, s.label, 9, { bold: true });
+    if (s.name) d.text(s.x + boxW / 2 - width(clean(s.name), 8.5) / 2, y + sigH + 29, s.name, 8.5, { gray: true });
+  }
+  d.line(L, H - 62, R, H - 62);
+  d.text(L, H - 48, `Dudas: WhatsApp ${getTechProfile().whatsapp}`, 9, { gray: true });
+  d.text(L, H - 35, `${BUSINESS.name} · ${BUSINESS.service} · Técnico: ${getTechProfile().name}`, 8, { gray: true });
+  return d.finish();
+}

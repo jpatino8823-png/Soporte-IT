@@ -6,6 +6,7 @@ import { listAll } from '../approvedQuotes';
 import { buildEFacturaPdf, loadPdfLogo } from '../pdf';
 import { ETIQUETA_TASA, dinero, type Tasa } from './itbms';
 import { validEmail } from './sources';
+import { askEmail, emailPdfSafe, isNativeApp } from '../sendPdf';
 
 const ESTADO: Record<string, string> = { BORRADOR: 'Borrador', ENVIADA: 'Enviada', AUTORIZADA: 'Autorizada', RECHAZADA: 'Rechazada', ANULADA: 'Anulada' };
 const TIPO: Record<string, string> = { CONTRIBUYENTE: 'Contribuyente', CONSUMIDOR_FINAL: 'Consumidor final', EXTRANJERO: 'Extranjero' };
@@ -122,6 +123,17 @@ export default function EFactDetalle({ factura, onClose, onEliminada }: { factur
     setBusy(true);
     try {
       const file = pdfFile ?? new File([await armarPdf()], `Comprobante-auxiliar-${factura.numero}.pdf`, { type: 'application/pdf' });
+      if (canal === 'mail') {
+        const to = askEmail(cliente?.correo);
+        if (to === null) return;
+        const ok = await emailPdfSafe({ blob: file, filename: file.name, to, subject: `Comprobante auxiliar ${factura.numero} - ${BUSINESS.name}`, body: mensaje });
+        if (ok) setAviso('Correo listo con el PDF adjunto.');
+        return;
+      }
+      if (isNativeApp()) {
+        await emailPdfSafe({ blob: file, filename: file.name, subject: `Comprobante auxiliar ${factura.numero}`, body: mensaje, generic: true }); // app de Android: menú de compartir con el PDF
+        return;
+      }
       const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
       if (nav.canShare?.({ files: [file] })) {
         try {

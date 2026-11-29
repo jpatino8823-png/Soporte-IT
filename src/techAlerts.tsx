@@ -2,12 +2,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { STALE_DAYS, fmtDate, money } from './config';
 import { client, type Quote, type QuoteResponse } from './data';
 import { enablePush, pushSupported } from './push';
+import { notifyNative } from './nativeNotify';
 
 export type Alert = { id: string; ticketId: string; title: string; message: string; at: string; read: boolean };
 
 // Aviso del sistema con la app abierta. En celulares (Android) el constructor "new Notification()" no existe:
 // hay que usar registration.showNotification(). Si el dispositivo ya recibe push, lo muestra el service worker.
 const popup = async (title: string, body: string) => {
+  if (await notifyNative(title, body, title + body)) return; // app de Android: aviso nativo
   try {
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
     const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : undefined;

@@ -11,7 +11,7 @@ import { firebaseConfig } from '../firebaseConfig';
 import { setRowsMem, type Row } from './db';
 
 const env = import.meta.env as Record<string, string | undefined>;
-const cfg = {
+export const cfg = {
   apiKey: env.VITE_FIREBASE_API_KEY || firebaseConfig.apiKey,
   authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || firebaseConfig.authDomain,
   projectId: env.VITE_FIREBASE_PROJECT_ID || firebaseConfig.projectId,

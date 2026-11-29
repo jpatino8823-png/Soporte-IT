@@ -4,6 +4,7 @@ import { useBankAccounts, findBankAccount } from './bankAccounts';
 import { BUSINESS, CATEGORY_LABEL, KUARA_NUMBER, fmtDate, money } from './config';
 import { parseItems, type Quote, type QuoteResponse, type Ticket } from './data';
 import { buildQuotePdf, loadPdfLogo } from './pdf';
+import { askEmail, emailPdfSafe, isNativeApp } from './sendPdf';
 import { KuaraIcon } from './PayIcon';
 
 export default function QuoteView({
@@ -60,11 +61,7 @@ export default function QuoteView({
       .filter((l, i, a) => l !== '' || a[i - 1] !== '')
       .join('\n');
 
-  // PDF protegido contra modificaciones (permisos de edición bloqueados). En celulares abre el menú de compartir; en PC lo descarga.
-  const [pdfBusy, setPdfBusy] = useState(false);
-  const sendProtectedPdf = async () => {
-    setPdfBusy(true);
-    try {
+  const makeQuoteBlob = async (): Promise<Blob> => {
       const paymentMethod = bankAcc
         ? ('ACH' as const)
         : response?.decision === 'ACEPTADA' && response.paymentMethod === 'EFECTIVO'
@@ -72,7 +69,7 @@ export default function QuoteView({
           : response?.decision === 'ACEPTADA' && response.paymentMethod === 'KUARA'
             ? ('KUARA' as const)
             : null;
-      const blob = buildQuotePdf({
+      return buildQuotePdf({
         logo: await loadPdfLogo(),
         number: quote.number,
         createdAt: quote.createdAt,
@@ -92,7 +89,19 @@ export default function QuoteView({
         paymentMethod,
         bank: bankAcc ? { bank: bankAcc.bank, holder: bankAcc.holder, type: bankAcc.type, number: bankAcc.number } : null,
       });
+  };
+
+  // PDF protegido contra modificaciones (permisos de edición bloqueados). En celulares abre el menú de compartir; en PC lo descarga.
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const sendProtectedPdf = async () => {
+    setPdfBusy(true);
+    try {
+      const blob = await makeQuoteBlob();
       const file = new File([blob], `Cotizacion-${quote.number}.pdf`, { type: 'application/pdf' });
+      if (isNativeApp()) {
+        await emailPdfSafe({ blob, filename: file.name, subject: `Cotización ${quote.number}`, body: `Cotización ${quote.number} - ${BUSINESS.name}`, generic: true });
+        return;
+      }
       const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
       if (nav.canShare?.({ files: [file] })) {
         try {
@@ -112,6 +121,25 @@ export default function QuoteView({
       window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
     } finally {
       setPdfBusy(false);
+    }
+  };
+
+  // Envía la cotización en PDF por correo (con el PDF adjunto en la app de Android).
+  const [mailBusy, setMailBusy] = useState(false);
+  const emailQuote = async () => {
+    const to = askEmail(ticket.clientEmail);
+    if (to === null) return;
+    setMailBusy(true);
+    try {
+      await emailPdfSafe({
+        blob: await makeQuoteBlob(),
+        filename: `Cotizacion-${quote.number}.pdf`,
+        to,
+        subject: `Cotización ${quote.number} - ${BUSINESS.name}`,
+        body: `Hola ${ticket.clientName},\n\nAdjunto la cotización ${quote.number} por ${money(quote.total)}.\n\nQuedo atento a tus comentarios.\n${tp.name} · ${BUSINESS.name}\nWhatsApp: ${tp.whatsapp}`,
+      });
+    } finally {
+      setMailBusy(false);
     }
   };
 
@@ -239,15 +267,15 @@ export default function QuoteView({
               {pdfBusy ? 'Generando…' : '🔒 PDF protegido'}
             </button>
           )}
+          {canSend && (
+            <button className="ok" disabled={mailBusy} onClick={() => void emailQuote()} title="Abre el correo con la cotización en PDF adjunta">
+              {mailBusy ? 'Preparando…' : '✉️ Enviar PDF por correo'}
+            </button>
+          )}
           {canSend && ticket.walkIn && (
-            <>
-              <button className="ok" disabled={!ticket.clientPhone} onClick={() => shareDirect('whatsapp')}>
-                WhatsApp
-              </button>
-              <button className="ok" disabled={!ticket.clientEmail} onClick={() => shareDirect('mail')}>
-                Correo
-              </button>
-            </>
+            <button className="ok" disabled={!ticket.clientPhone} onClick={() => shareDirect('whatsapp')}>
+              WhatsApp
+            </button>
           )}
           <button className="ghost" onClick={onClose}>
             Cerrar

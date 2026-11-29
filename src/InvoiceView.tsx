@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { BUSINESS, RECEIPT, fmtDate, money } from './config';
 import { client, parseItems, type Invoice, type Ticket } from './data';
+import { buildInvoicePdf, loadPdfLogo } from './pdf';
+import { askEmail, emailPdfSafe } from './sendPdf';
+import { useTechProfile } from './techProfile';
 
 // Aplica el tamaño de página del recibo solo mientras se imprime (para no afectar la impresión de cotizaciones).
 function printReceipt() {
@@ -31,6 +34,8 @@ export default function InvoiceView({
 }) {
   const [sentAt, setSentAt] = useState(invoice.sentAt ?? null);
   const [sending, setSending] = useState(false);
+  const [mailBusy, setMailBusy] = useState(false);
+  const tp = useTechProfile();
   const items = parseItems(invoice.items);
 
   useEffect(() => setSentAt(invoice.sentAt ?? null), [invoice.sentAt]);
@@ -101,6 +106,44 @@ export default function InvoiceView({
     }
   };
 
+  // Envía la factura en PDF por correo (con el PDF adjunto en la app de Android).
+  const emailInvoice = async () => {
+    const to = askEmail(ticket.clientEmail);
+    if (to === null) return;
+    setMailBusy(true);
+    try {
+      const blob = buildInvoicePdf({
+        logo: await loadPdfLogo(),
+        number: invoice.number,
+        createdAt: invoice.createdAt,
+        clientName: ticket.clientName,
+        phone: ticket.clientPhone,
+        email: to,
+        items,
+        itbmsApplies: !!invoice.itbmsApplies,
+        subtotal: Number(invoice.subtotal ?? 0),
+        tax: Number(invoice.tax ?? 0),
+        total: Number(invoice.total ?? 0),
+        paymentMethod: invoice.paymentMethod,
+        notes: invoice.notes,
+      });
+      const ok = await emailPdfSafe({
+        blob,
+        filename: `Factura-${invoice.number}.pdf`,
+        to,
+        subject: `Factura ${invoice.number} - ${BUSINESS.name}`,
+        body: `Hola ${ticket.clientName},\n\nAdjunto la factura ${invoice.number} por ${money(invoice.total)}.\nDocumento sin validez fiscal. ¡Gracias por su preferencia!\n\n${tp.name} · ${BUSINESS.name}\nWhatsApp: ${tp.whatsapp}`,
+      });
+      if (ok && !sentAt) {
+        const when = new Date().toISOString();
+        const { errors } = await client.models.Invoice.update({ id: invoice.id, sentAt: when });
+        if (!errors?.length) setSentAt(when);
+      }
+    } finally {
+      setMailBusy(false);
+    }
+  };
+
   const sidePad = (RECEIPT.paperWidthMm - RECEIPT.printWidthMm) / 2;
 
   // Se dibuja directamente en <body> (portal) para poder ocultar el resto de la app al imprimir.
@@ -168,15 +211,15 @@ export default function InvoiceView({
               {sending ? 'Enviando…' : sentAt ? 'Reenviar al cliente' : 'Enviar al cliente'}
             </button>
           )}
+          {canSend && (
+            <button className="ok" disabled={mailBusy} onClick={() => void emailInvoice()} title="Abre el correo con la factura en PDF adjunta">
+              {mailBusy ? 'Preparando…' : '✉️ Enviar PDF por correo'}
+            </button>
+          )}
           {canSend && ticket.walkIn && (
-            <>
-              <button className="ok" disabled={!ticket.clientPhone} onClick={() => shareDirect('whatsapp')}>
-                WhatsApp
-              </button>
-              <button className="ok" disabled={!ticket.clientEmail} onClick={() => shareDirect('mail')}>
-                Correo
-              </button>
-            </>
+            <button className="ok" disabled={!ticket.clientPhone} onClick={() => shareDirect('whatsapp')}>
+              WhatsApp
+            </button>
           )}
           <button className="ghost" onClick={onClose}>
             Cerrar

@@ -5,6 +5,7 @@ import { initDb, setCloudMode } from './local/db';
 import { cloudEnabled } from './local/cloud';
 import { initAuth } from './local/auth';
 import ApkUpdateGate from './ApkUpdateGate';
+import { startNativeBridge } from './nativeNotify';
 import Root from './Root';
 import UpdateBanner from './UpdateBanner';
 import './styles.css';
@@ -25,6 +26,7 @@ initDb()
   .then(initAuth)
   .finally(() => {
   bc('datos locales');
+  startNativeBridge();
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
       <UpdateBanner />

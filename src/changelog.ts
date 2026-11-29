@@ -8,6 +8,28 @@ export type ChangeEntry = {
 
 export const CHANGELOG: ChangeEntry[] = [
   {
+    version: '1.169',
+    date: '2026-11-28',
+    title: 'Envío por correo en PDF: facturas, comprobante auxiliar, cotizaciones y preinspecciones',
+    changes: [
+      'Nuevo botón «✉️ Enviar PDF por correo» en facturas, cotizaciones y preinspecciones; el comprobante auxiliar ahora también envía el PDF por su botón de correo.',
+      'En la app de Android se abre Gmail (u otra app de correo) con el PDF ya adjunto, el correo del cliente y el asunto escritos. Si falta el correo del cliente, la app lo pide.',
+      'Nuevos PDF para factura no fiscal y preinspección (con firmas), con el mismo diseño de las cotizaciones.',
+      'Corregido: en la app de Android los botones «PDF protegido» y «PDF/WhatsApp» del comprobante auxiliar ahora abren el menú de compartir con el PDF.',
+    ],
+  },
+  {
+    version: '1.168',
+    date: '2026-11-28',
+    title: 'Notificaciones en el celular: solicitudes, cotizaciones y mensajes',
+    changes: [
+      'Corregido: en la app de Android no salía ninguna notificación del sistema. Ahora aparecen en la barra de notificaciones.',
+      'Técnico: aviso de solicitud nueva, mensaje de un cliente y cotización aceptada o rechazada.',
+      'Cliente: aviso de mensaje del técnico, cotización nueva y avisos como «firma tu conformidad».',
+      'Con la app cerrada, el teléfono revisa cada ~15 minutos y avisa de lo nuevo (necesita internet y haber iniciado sesión una vez).',
+    ],
+  },
+  {
     version: '1.167',
     date: '2026-11-28',
     title: 'Escaneo de red mejorado: equipos conectados a tu red',

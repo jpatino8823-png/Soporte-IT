@@ -29,6 +29,11 @@ public class UpdateCheckService extends JobService {
             } catch (Exception ignored) {
                 // sin internet o límite de GitHub: se reintenta en la próxima ejecución
             }
+            try {
+                BackgroundAlerts.poll(getApplicationContext());
+            } catch (Exception ignored) {
+                // sin sesión o sin internet
+            }
             jobFinished(params, false);
         }).start();
         return true;

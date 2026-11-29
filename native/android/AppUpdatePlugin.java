@@ -18,6 +18,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import android.util.Base64;
 import android.app.job.JobInfo;
 import android.app.job.JobScheduler;
 import android.content.ComponentName;
@@ -37,6 +38,85 @@ public class AppUpdatePlugin extends Plugin {
         } catch (Exception e) {
             call.reject("No se pudo leer la versión instalada.");
         }
+    }
+
+    /** Abre el correo con un PDF adjunto (se guarda en la caché y se comparte con el proveedor de archivos). */
+    @PluginMethod
+    public void shareFile(PluginCall call) {
+        try {
+            String b64 = call.getString("base64", "");
+            String name = call.getString("filename", "documento.pdf").replaceAll("[^A-Za-z0-9._-]", "_");
+            if (b64.isEmpty()) {
+                call.reject("El documento está vacío.");
+                return;
+            }
+            Context ctx = getContext();
+            File dir = new File(ctx.getCacheDir(), "docs");
+            dir.mkdirs();
+            File[] old = dir.listFiles();
+            if (old != null) for (File f : old) if (System.currentTimeMillis() - f.lastModified() > 86_400_000L) f.delete();
+            File out = new File(dir, name);
+            try (FileOutputStream os = new FileOutputStream(out)) {
+                os.write(Base64.decode(b64, Base64.DEFAULT));
+            }
+            Uri uri = FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".updates", out);
+            Intent i = new Intent(Intent.ACTION_SEND);
+            i.setType(Boolean.TRUE.equals(call.getBoolean("generic", false)) ? "application/pdf" : "message/rfc822");
+            String to = call.getString("to", "");
+            if (!to.isEmpty()) i.putExtra(Intent.EXTRA_EMAIL, new String[] { to });
+            i.putExtra(Intent.EXTRA_SUBJECT, call.getString("subject", ""));
+            i.putExtra(Intent.EXTRA_TEXT, call.getString("body", ""));
+            i.putExtra(Intent.EXTRA_STREAM, uri);
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            Intent chooser = Intent.createChooser(i, "Enviar por correo");
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            ctx.startActivity(chooser);
+            call.resolve();
+        } catch (android.content.ActivityNotFoundException e) {
+            call.reject("No hay una app de correo instalada en el teléfono.");
+        } catch (Exception e) {
+            call.reject("No se pudo preparar el correo: " + e.getMessage());
+        }
+    }
+
+    /** Muestra una notificación del sistema (con la app abierta o en segundo plano). */
+    @PluginMethod
+    public void notify(PluginCall call) {
+        String title = call.getString("title", "Soporte IT");
+        String body = call.getString("body", "");
+        Integer id = call.getInt("id", 8500);
+        AppNotifier.show(getContext(), id == null ? 8500 : id, title, body);
+        call.resolve();
+    }
+
+    /** Guarda la sesión de Firebase para poder avisar con la app cerrada. */
+    @PluginMethod
+    public void setSession(PluginCall call) {
+        android.content.SharedPreferences.Editor e = getContext().getSharedPreferences(UpdateCheckService.PREFS, Context.MODE_PRIVATE).edit();
+        e.putString("fbKey", call.getString("apiKey", ""));
+        e.putString("fbProject", call.getString("projectId", ""));
+        e.putString("fbRefresh", call.getString("refreshToken", ""));
+        String uid = call.getString("uid", "");
+        android.content.SharedPreferences sp = getContext().getSharedPreferences(UpdateCheckService.PREFS, Context.MODE_PRIVATE);
+        if (!uid.equals(sp.getString("fbUid", ""))) e.putString("alertsSince", ""); // otro usuario: se empieza de cero
+        e.putString("fbUid", uid);
+        e.putBoolean("fbTech", Boolean.TRUE.equals(call.getBoolean("tech", false)));
+        e.apply();
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void clearSession(PluginCall call) {
+        getContext().getSharedPreferences(UpdateCheckService.PREFS, Context.MODE_PRIVATE).edit()
+            .remove("fbKey").remove("fbProject").remove("fbRefresh").remove("fbUid").remove("fbTech").remove("alertsSince").remove("alertsSeen").apply();
+        call.resolve();
+    }
+
+    /** Con la app abierta ya se avisa dentro de ella: se marca "visto hasta ahora" para no repetir avisos en segundo plano. */
+    @PluginMethod
+    public void touch(PluginCall call) {
+        getContext().getSharedPreferences(UpdateCheckService.PREFS, Context.MODE_PRIVATE).edit().putString("alertsSince", BackgroundAlerts.isoNow(0)).apply();
+        call.resolve();
     }
 
     /** Programa la revisión en segundo plano y pide permiso para mostrar notificaciones (Android 13+). */

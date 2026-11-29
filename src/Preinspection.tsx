@@ -1,3 +1,5 @@
+import { buildPreinspectionPdf, loadPdfLogo, loadSignatureImage } from './pdf';
+import { askEmail, emailPdfSafe } from './sendPdf';
 import { useTechProfile } from './techProfile';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -505,6 +507,89 @@ function PreView({ p, onClose }: { p: Preinspection; onClose: () => void }) {
     document.body.classList.add('print-pre');
     return () => document.body.classList.remove('print-pre');
   }, []);
+  // Envía la preinspección en PDF por correo (con el PDF adjunto en la app de Android).
+  const [mailBusy, setMailBusy] = useState(false);
+  const emailIt = async () => {
+    const to = askEmail(p.email);
+    if (to === null) return;
+    setMailBusy(true);
+    try {
+      const v = (x: unknown) => (x == null || x === '' ? '-' : String(x));
+      const storage = p.storageType || (p.nvrChannels || p.nvrDisk || p.nvrLocation ? 'NVR' : '');
+      const blob = buildPreinspectionPdf({
+        logo: await loadPdfLogo(),
+        number: p.number,
+        clientName: v(p.clientName),
+        cameras: cams,
+        cameraTotal: camTotal(cams),
+        notes: p.notes,
+        techName: p.technicianName,
+        techSignature: await loadSignatureImage(p.techSignature),
+        clientSignature: await loadSignatureImage(p.clientSignature),
+        sections: [
+          {
+            title: 'Datos generales',
+            rows: [
+              { label: 'Cliente', value: v(p.clientName) },
+              { label: 'Dirección del inmueble', value: v(p.address) },
+              { label: 'Fecha de inspección', value: v(p.inspectionDate) },
+              { label: 'Técnico responsable', value: v(p.technicianName) },
+              { label: 'Teléfono de contacto', value: v(p.phone) },
+              { label: 'Correo electrónico', value: v(p.email) },
+            ],
+          },
+          {
+            title: 'Almacenamiento',
+            rows:
+              storage === 'MicroSD'
+                ? [
+                    { label: 'Tipo de almacenamiento', value: v(storage) },
+                    { label: 'Capacidad por tarjeta', value: v(p.sdCapacity) },
+                    { label: 'Cantidad de tarjetas', value: v(p.sdQty) },
+                    { label: 'Clase / velocidad', value: v(p.sdClass) },
+                    { label: 'Modo de grabación', value: v(p.sdRecordMode) },
+                  ]
+                : [
+                    { label: 'Tipo de almacenamiento', value: v(storage) },
+                    { label: 'Cantidad de canales', value: v(p.nvrChannels) },
+                    { label: 'Capacidad de disco duro', value: v(p.nvrDisk) },
+                    { label: 'Ubicación propuesta', value: v(p.nvrLocation) },
+                  ],
+          },
+          {
+            title: 'Red y energía',
+            rows: [
+              { label: 'Switch', value: v(p.switchType) },
+              { label: 'Router', value: v(p.routerType) },
+              { label: 'UPS', value: v(p.upsType) },
+              { label: 'Cable (tipo)', value: v(p.cableType) },
+              { label: 'Metros de cable estimados', value: v(p.cableMeters) },
+              { label: 'Tubería', value: v(p.conduit) },
+            ],
+          },
+          {
+            title: 'Materiales complementarios',
+            rows: [
+              { label: 'Cajillas', value: v(p.junctionBoxes) },
+              { label: 'Codos', value: v(p.elbows) },
+              { label: 'Gabinete', value: v(p.cabinet) },
+              { label: 'Patch panel', value: v(p.patchPanel) },
+            ],
+          },
+          { title: 'Condiciones del sitio', rows: CONDITIONS.map((c) => ({ label: c.label, value: p[c.key] ? 'Sí' : 'No' })) },
+        ],
+      });
+      await emailPdfSafe({
+        blob,
+        filename: `Preinspeccion-${p.number}.pdf`,
+        to,
+        subject: `Preinspección ${p.number} - ${BUSINESS.name}`,
+        body: `Hola ${p.clientName ?? ''},\n\nAdjunto la preinspección ${p.number} para la instalación de cámaras de seguridad.\n\n${tp.name} · ${BUSINESS.name}\nWhatsApp: ${tp.whatsapp}`,
+      });
+    } finally {
+      setMailBusy(false);
+    }
+  };
   const Row = ({ k, v }: { k: string; v: unknown }) => (
     <tr>
       <td style={{ width: '45%' }}>
@@ -647,6 +732,9 @@ function PreView({ p, onClose }: { p: Preinspection; onClose: () => void }) {
 
         <div className="row no-print" style={{ marginTop: 16 }}>
           <button onClick={() => window.print()}>Imprimir / Guardar PDF</button>
+          <button className="ok" disabled={mailBusy} onClick={() => void emailIt()} title="Abre el correo con la preinspección en PDF adjunta">
+            {mailBusy ? 'Preparando…' : '✉️ Enviar PDF por correo'}
+          </button>
           <button className="ghost" onClick={onClose}>
             Cerrar
           </button>
