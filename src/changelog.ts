@@ -19,6 +19,7 @@ export const CHANGELOG: ChangeEntry[] = [
       'Nuevo botón «Guardar copia en Drive (sin configurar nada)»: abre el menú de compartir del teléfono para guardar el respaldo en Drive sin ninguna configuración de Google.',
       'El diagnóstico de avisos (Versiones) ahora distingue la app de Android: ya no marca como error el service worker, el permiso del navegador ni la clave VAPID, que solo sirven para la web.',
       'Módulo «Escaneo de red»: nuevo acceso directo «Abrir Fing» (Fing Network Tools); si no está instalada, abre su página en Google Play.',
+      'Nuevo ícono de la app (hexágono azul con la T): se ve en el celular al instalar el APK y como ícono de la web instalada.',
       'Corregido: el APK ya compila (faltaba copiar AppNotifier y BackgroundAlerts al proyecto Android).',
     ],
   },

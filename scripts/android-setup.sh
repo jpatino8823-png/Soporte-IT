@@ -69,7 +69,8 @@ if command -v convert >/dev/null 2>&1 && [ -f public/icon-512.png ]; then
     [ -d "$out" ] || continue
     convert public/icon-512.png -resize ${s}x${s} "$out/ic_launcher.png" || true
     convert public/icon-512.png -resize ${s}x${s} "$out/ic_launcher_round.png" || true
-    convert public/icon-512.png -resize ${inner}x${inner} -background none -gravity center -extent ${f}x${f} "$out/ic_launcher_foreground.png" || true
+    FG=public/icon-512.png; [ -f public/icon-foreground.png ] && FG=public/icon-foreground.png && inner=$((f*64/100))
+    convert "$FG" -resize ${inner}x${inner} -background none -gravity center -extent ${f}x${f} "$out/ic_launcher_foreground.png" || true
   done
   # Fondo del ícono adaptable: blanco
   BG="$RES/values/ic_launcher_background.xml"
