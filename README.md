@@ -50,6 +50,28 @@ que el usuario toque «Instalar»; la primera vez también pide permitir «insta
 También puedes generarlo en tu PC con Android Studio: `npm install`, `npm run android:add` (una vez), `npm run android:sync`,
 `npm run android:open` y Build → Build APK.
 
+## E. Respaldo en Google Drive (módulo «☁️ Respaldo en Drive»)
+
+Guarda la base de datos (un archivo `datos-AAAA-MM-DD.json` por día, se conservan 14) y las fotos en la carpeta
+**«Soporte IT - Respaldo»** de tu Drive. La app solo ve esa carpeta (permiso `drive.file`). Configuración, una sola vez:
+
+1. https://console.cloud.google.com → crea o elige un proyecto.
+2. **APIs y servicios → Biblioteca** → activa **Google Drive API**.
+3. **Pantalla de consentimiento OAuth** → tipo *Externo* → pon nombre y correo; en **Usuarios de prueba** agrega tu cuenta de Gmail
+   (mientras la app esté en «Pruebas» solo esas cuentas pueden conectarse). En *Permisos* agrega `.../auth/drive.file`.
+4. **Credenciales → Crear credenciales → ID de cliente de OAuth** → tipo **Android**:
+   - Nombre del paquete: `com.soporteit.cctv`
+   - Huella SHA-1: `66:07:F5:F4:C5:28:8A:47:E8:D5:DC:39:99:F6:86:A2:AB:CB:33:5F` (la de `signing/soporte-it.keystore`)
+   No hay que copiar ningún ID dentro del código: Google reconoce la app por paquete + SHA-1.
+5. Compila el APK, abre **Herramientas → Respaldo en Drive** → **Conectar Google Drive** → **Respaldar ahora**.
+
+En el navegador (no en el APK) hace falta además un ID de cliente de tipo **Aplicación web** en la variable `VITE_GOOGLE_CLIENT_ID`
+(con el dominio de la web en «Orígenes autorizados de JavaScript»).
+
+**Fotos y archivos:** se leen desde Firebase Storage por URL. Si el respaldo dice «archivos con error», hay que permitir CORS en el
+bucket una vez (en Google Cloud Shell: `gsutil cors set cors.json gs://TU_BUCKET`, con `[{"origin":["*"],"method":["GET"],"maxAgeSeconds":3600}]`).
+Los datos (registros) no necesitan esto. La carpeta `programas/` no se respalda.
+
 ## Escaneo de red (módulo del técnico)
 
 Herramientas → **Escaneo de red** (en el teléfono: ☰ Más). Lee tu IP y puerta de enlace, busca equipos en un rango

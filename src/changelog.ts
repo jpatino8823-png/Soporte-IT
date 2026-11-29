@@ -8,6 +8,18 @@ export type ChangeEntry = {
 
 export const CHANGELOG: ChangeEntry[] = [
   {
+    version: '1.170',
+    date: '2026-11-28',
+    title: 'Respaldo de la base de datos en Google Drive y corrección de la compilación del APK',
+    changes: [
+      'Nuevo módulo «☁️ Respaldo en Drive» (Herramientas): conecta tu cuenta de Google y guarda una copia de la base de datos y de las fotos en la carpeta «Soporte IT - Respaldo» de tu Drive.',
+      'Respaldo manual («Respaldar ahora») y automático: unos minutos después de los cambios y al menos una vez al día con la app abierta. Se conservan los últimos 14 respaldos.',
+      'Restauración desde Drive: elige un respaldo y se mezcla con los datos actuales sin borrar nada.',
+      'La app solo ve la carpeta que ella misma crea en Drive (permiso drive.file), no el resto de tus archivos.',
+      'Corregido: el APK ya compila (faltaba copiar AppNotifier y BackgroundAlerts al proyecto Android).',
+    ],
+  },
+  {
     version: '1.169',
     date: '2026-11-28',
     title: 'Envío por correo en PDF: facturas, comprobante auxiliar, cotizaciones y preinspecciones',

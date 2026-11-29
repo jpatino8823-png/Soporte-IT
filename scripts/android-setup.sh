@@ -20,7 +20,8 @@ grep -q "android.hardware.camera" "$MANIFEST" || sed -i 's#<application#<uses-fe
 # Componentes nativos: escaneo de red y actualización (copiados desde native/android)
 JAVA_DIR=android/app/src/main/java/com/soporteit/cctv
 mkdir -p "$JAVA_DIR" "$RES/xml"
-cp native/android/NetScanPlugin.java native/android/AppUpdatePlugin.java native/android/UpdateFileProvider.java native/android/UpdateCheckService.java native/android/UpdateBootReceiver.java native/android/MainActivity.java "$JAVA_DIR/"
+# Se copian TODOS los .java de native/android (antes faltaban AppNotifier y BackgroundAlerts y la compilación fallaba con "cannot find symbol").
+cp native/android/*.java "$JAVA_DIR/"
 cp native/android/update_paths.xml "$RES/xml/update_paths.xml"
 # Proveedor de archivos para que el instalador pueda leer el APK descargado
 if ! grep -q "update_paths" "$MANIFEST"; then
@@ -30,6 +31,12 @@ fi
 # Revisión en segundo plano de versiones nuevas (servicio + receptor de arranque)
 if ! grep -q "UpdateCheckService" "$MANIFEST"; then
   sed -i 's#</application>#    <service android:name="com.soporteit.cctv.UpdateCheckService" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />\n    <receiver android:name="com.soporteit.cctv.UpdateBootReceiver" android:exported="true"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter></receiver>\n    </application>#' "$MANIFEST"
+fi
+
+# Google Play Services (autorización de Google Drive para los respaldos)
+GRADLE_APP=android/app/build.gradle
+if ! grep -q "play-services-auth" "$GRADLE_APP"; then
+  sed -i '0,/^dependencies {/s//dependencies {\n    implementation "com.google.android.gms:play-services-auth:21.2.0"/' "$GRADLE_APP"
 fi
 
 # Versión del APK: nombre desde el histórico (src/changelog.ts) y número de compilación (GitHub Actions: BUILD_NUMBER)

@@ -199,6 +199,44 @@ function modelApi(model: string) {
   };
 }
 
+/** Avisa cuando cambian los datos (los respaldos automáticos a Google Drive se programan con esto). Devuelve la función para dejar de escuchar. */
+export function onDataChange(fn: () => void): () => void {
+  const l = () => fn();
+  changeListeners.add(l);
+  return () => changeListeners.delete(l);
+}
+
+/**
+ * Restaura filas de un respaldo conservando sus ids y fechas originales.
+ * Con Firebase las escribe en Firestore (mezcla con lo existente); sin Firebase, las mezcla en el almacén local.
+ * Devuelve cuántas se escribieron y cuántas fallaron (por ejemplo, por reglas de seguridad).
+ */
+export async function restoreRows(model: string, rows: Row[]): Promise<{ ok: number; failed: number }> {
+  let ok = 0;
+  let failed = 0;
+  if (cloudEnabled) {
+    for (const r of rows) {
+      if (!r || typeof r.id !== 'string' || !r.id) { failed++; continue; }
+      try {
+        await setDoc(doc(fs, model, r.id), sanitize(r), { merge: true });
+        ok++;
+      } catch {
+        failed++;
+      }
+    }
+    return { ok, failed };
+  }
+  const cur = new Map(getRows(model).map((x) => [x.id, x] as [string, Row]));
+  for (const r of rows) {
+    if (!r || typeof r.id !== 'string' || !r.id) { failed++; continue; }
+    cur.set(r.id, { ...(cur.get(r.id) ?? {}), ...r });
+    ok++;
+  }
+  setRows(model, [...cur.values()]);
+  emitChange({ model, kind: 'sync', row: { id: '' } });
+  return { ok, failed };
+}
+
 // ── Funciones del servidor (en AWS eran funciones Lambda) ──
 const queries = {
   async listClients() {

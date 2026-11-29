@@ -17,6 +17,8 @@ import ModuleHeader from './ModuleHeader';
 import { pressable } from './a11y';
 import History from './History';
 import UpdateHistory from './UpdateHistory';
+import DriveBackup from './DriveBackup';
+import { startAutoBackup } from './driveBackup';
 import BankAccountsManager from './BankAccountsManager';
 import PreinspectionModule from './Preinspection';
 import Inventory from './Inventory';
@@ -71,6 +73,7 @@ export default function App({
   const [showUpdates, setShowUpdates] = useState(false);
   const [showNet, setShowNet] = useState(false);
   const [showScan, setShowScan] = useState(false);
+  const [showDrive, setShowDrive] = useState(false);
   const [showClients, setShowClients] = useState(false);
   const [showCard, setShowCard] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
@@ -131,6 +134,12 @@ export default function App({
   useEffect(() => {
     if (me?.isTech) setAppBadge(techUnread);
   }, [me?.isTech, techUnread]);
+
+  // Respaldo automático en Google Drive (solo técnico, solo si lo conectó en «Respaldo en Drive»).
+  useEffect(() => {
+    if (!me?.isTech) return;
+    return startAutoBackup();
+  }, [me?.isTech]);
 
   useEffect(() => {
     (async () => {
@@ -248,6 +257,7 @@ export default function App({
       setShowUpdates(false);
       setShowNet(false);
       setShowScan(false);
+      setShowDrive(false);
       setShowClients(false);
       setShowCard(false);
       setShowPre(false);
@@ -380,7 +390,7 @@ export default function App({
   }
 
   // Navegación del módulo técnico: una sola sección visible a la vez.
-  type Section = 'home' | 'history' | 'inv' | 'specs' | 'manuals' | 'income' | 'billing' | 'efact' | 'remote' | 'orders' | 'chat' | 'pre' | 'banks' | 'products' | 'updates' | 'net' | 'scan' | 'guest' | 'card' | 'clients' | 'profile';
+  type Section = 'home' | 'history' | 'inv' | 'specs' | 'manuals' | 'income' | 'billing' | 'efact' | 'remote' | 'orders' | 'chat' | 'pre' | 'banks' | 'products' | 'updates' | 'drive' | 'net' | 'scan' | 'guest' | 'card' | 'clients' | 'profile';
   const goTo = (sec: Section) => {
     setShowHistory(sec === 'history');
     setShowInv(sec === 'inv');
@@ -399,6 +409,7 @@ export default function App({
     setShowUpdates(sec === 'updates');
     setShowNet(sec === 'net' && !!me?.isTech); // solo el técnico
     setShowScan(sec === 'scan' && !!me?.isTech); // solo el técnico
+    setShowDrive(sec === 'drive' && !!me?.isTech); // solo el técnico
     setShowClients(sec === 'clients' && !!me?.isTech); // solo el técnico entra a Clientes
     setShowCard(sec === 'card');
     setShowProfile(sec === 'profile');
@@ -447,6 +458,8 @@ export default function App({
           ? 'net'
           : showScan
           ? 'scan'
+          : showDrive
+          ? 'drive'
           : showUpdates
           ? 'updates'
           : showHistory
@@ -473,6 +486,7 @@ export default function App({
     { id: 'card', icon: '🪪', label: 'Tarjeta digital' },
     { id: 'net', icon: '📡', label: 'Red y velocidad' },
     { id: 'scan', icon: '🛰️', label: 'Escaneo de red' },
+    { id: 'drive', icon: '☁️', label: 'Respaldo en Drive' },
     { id: 'updates', icon: '🆕', label: 'Versiones' },
   ];
 
@@ -493,6 +507,7 @@ export default function App({
     pre: 'Preinspecciones de cámaras: crea, edita e imprime.',
     products: 'Agrega tus productos con su precio: aparecen para tocar y agregar al cotizar y al facturar.',
     banks: 'Toca una cuenta para modificarla o agrega una nueva.',
+    drive: 'Copia de seguridad de la base de datos y las fotos en tu Google Drive: respaldo manual o automático y restauración.',
     updates: 'Toca una versión para ver u ocultar sus cambios.',
     scan: 'Escanea la red Wi‑Fi a la que está conectado el teléfono: equipos encendidos, cámaras/NVR, impresoras, puertos abiertos y cambios respecto al escaneo anterior (solo en la app de Android).',
     net: 'Ping automático a 8.8.8.8 mientras este módulo está abierto y test de velocidad de descarga y subida.',
@@ -537,6 +552,8 @@ export default function App({
       <NetTest />
     ) : activeSection === 'scan' && !!me?.isTech ? (
       <NetScan />
+    ) : activeSection === 'drive' && !!me?.isTech ? (
+      <DriveBackup onBack={() => goTo('home')} />
     ) : activeSection === 'updates' ? (
       <UpdateHistory onBack={() => goTo('home')} />
     ) : activeSection === 'history' ? (
