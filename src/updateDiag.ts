@@ -1,6 +1,7 @@
 import { client } from './data';
 import { lastCheck } from './UpdateBanner';
 import { checkPublicKey, isInstalled, pushSupported } from './push';
+import { isNativeApp } from './nativeNotify';
 
 // Diagnóstico de actualizaciones y avisos (pantalla Versiones): revisa, en este mismo dispositivo, cada pieza que hace
 // falta para enterarse de una versión nueva, y dice qué hacer si alguna falla.
@@ -50,6 +51,20 @@ export async function diagnoseUpdates(): Promise<DiagRow[]> {
     }
   } catch (e) {
     out.push(row('bad', 'Versión publicada', `No se pudo consultar: ${e instanceof Error ? e.message : String(e)}`, 'Revisa la señal e inténtalo otra vez.'));
+  }
+
+  // En la app de Android no se usa el push web (ni service worker ni VAPID): los avisos los da el sistema de Android.
+  if (isNativeApp()) {
+    out.push(row('ok', 'App de Android', 'Los avisos de versión nueva y de mensajes los muestra el propio Android (no usan service worker ni clave VAPID); la revisión se repite cada ~15 minutos aunque la app esté cerrada.'));
+    out.push(row('warn', 'Permiso de notificaciones de Android', 'La app no puede leerlo desde aquí.', 'Si no te llegan avisos: Ajustes del teléfono → Aplicaciones → Soporte IT → Notificaciones → Permitir; y en Batería quita la restricción («Sin restricciones»).'));
+    out.push(
+      row(
+        lastCheck.result === 'error' ? 'warn' : 'ok',
+        'Última comprobación automática',
+        lastCheck.at ? `${when(lastCheck.at)}: ${lastCheck.result === 'available' ? 'había versión nueva' : lastCheck.result === 'current' ? 'al día' : 'no se pudo consultar'}.` : 'Todavía no se ha hecho en esta sesión.',
+      ),
+    );
+    return out;
   }
 
   // 3) Service worker

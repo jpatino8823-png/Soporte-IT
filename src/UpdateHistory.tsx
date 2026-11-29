@@ -4,6 +4,8 @@ import { checkForUpdateNow } from './UpdateBanner';
 import { diagnoseUpdates, diagToText, type DiagRow } from './updateDiag';
 import { copyText } from './remote';
 import { enablePush, pushSupported } from './push';
+import { registerPlugin } from '@capacitor/core';
+import { isNativeApp } from './nativeNotify';
 
 // Histórico de actualizaciones de la app (solo técnico).
 export default function UpdateHistory({ onBack }: { onBack: () => void }) {
@@ -45,7 +47,10 @@ export default function UpdateHistory({ onBack }: { onBack: () => void }) {
   const activate = async () => {
     setDiagBusy(true);
     try {
-      if (pushSupported()) await enablePush();
+      if (isNativeApp()) {
+        // App de Android: vuelve a programar la revisión en segundo plano y pide el permiso de notificaciones si falta.
+        await registerPlugin<{ scheduleBackgroundCheck(o: { repo: string }): Promise<void> }>('AppUpdate').scheduleBackgroundCheck({ repo: __UPDATE_REPO__ });
+      } else if (pushSupported()) await enablePush();
       else if ('Notification' in window) await Notification.requestPermission();
     } catch (e) {
       window.alert(e instanceof Error ? e.message : 'No se pudieron activar los avisos.');

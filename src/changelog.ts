@@ -17,6 +17,7 @@ export const CHANGELOG: ChangeEntry[] = [
       'Restauración desde Drive: elige un respaldo y se mezcla con los datos actuales sin borrar nada.',
       'La app solo ve la carpeta que ella misma crea en Drive (permiso drive.file), no el resto de tus archivos.',
       'Nuevo botón «Guardar copia en Drive (sin configurar nada)»: abre el menú de compartir del teléfono para guardar el respaldo en Drive sin ninguna configuración de Google.',
+      'El diagnóstico de avisos (Versiones) ahora distingue la app de Android: ya no marca como error el service worker, el permiso del navegador ni la clave VAPID, que solo sirven para la web.',
       'Corregido: el APK ya compila (faltaba copiar AppNotifier y BackgroundAlerts al proyecto Android).',
     ],
   },
