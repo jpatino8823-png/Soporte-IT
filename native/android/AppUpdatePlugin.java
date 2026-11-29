@@ -90,6 +90,41 @@ public class AppUpdatePlugin extends Plugin {
         call.resolve();
     }
 
+    /** Abre otra app por su paquete; si no está instalada abre su ficha de Google Play. Resuelve {opened:boolean}. */
+    @PluginMethod
+    public void openApp(PluginCall call) {
+        String pkg = call.getString("package", "");
+        JSObject out = new JSObject();
+        if (pkg.isEmpty()) {
+            call.reject("Falta el paquete.");
+            return;
+        }
+        try {
+            Intent launch = getContext().getPackageManager().getLaunchIntentForPackage(pkg);
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(launch);
+                out.put("opened", true);
+                call.resolve(out);
+                return;
+            }
+            Intent store;
+            try {
+                store = new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + pkg));
+                store.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(store);
+            } catch (Exception noPlay) {
+                store = new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=" + pkg));
+                store.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(store);
+            }
+            out.put("opened", false);
+            call.resolve(out);
+        } catch (Exception e) {
+            call.reject("No se pudo abrir la app: " + e.getMessage());
+        }
+    }
+
     /** Guarda la sesión de Firebase para poder avisar con la app cerrada. */
     @PluginMethod
     public void setSession(PluginCall call) {
