@@ -67,10 +67,15 @@ export const PORT_NAMES: Record<number, string> = {
 export type DeviceKind = { icon: string; label: string };
 
 /** Adivina qué es el equipo según los puertos abiertos (es una pista, no una certeza). */
-export function classify(open: number[], opts: { self?: boolean; gateway?: boolean } = {}): DeviceKind {
+export function classify(open: number[], opts: { self?: boolean; gateway?: boolean; vendor?: string; mac?: string; hostname?: string } = {}): DeviceKind {
   const has = (...p: number[]) => p.some((x) => open.includes(x));
   if (opts.self) return { icon: '📱', label: 'Este teléfono' };
   if (opts.gateway) return { icon: '📶', label: 'Router / puerta de enlace' };
+  if (opts.vendor === 'Hikvision') return { icon: '🎥', label: 'Cámara/NVR Hikvision' };
+  if (opts.vendor === 'Dahua') return { icon: '🎥', label: 'Cámara/NVR Dahua' };
+  if (opts.vendor === 'Raspberry Pi') return { icon: '🖧', label: 'Raspberry Pi' };
+  if (opts.vendor === 'TP-Link' || opts.vendor === 'Ubiquiti' || opts.vendor === 'MikroTik') return { icon: '📶', label: `Red (${opts.vendor})` };
+  if (/iphone|ipad|android|galaxy|redmi|xiaomi|huawei|oppo|pixel|moto/i.test(opts.hostname ?? '')) return { icon: '📱', label: 'Teléfono / tableta' };
   if (has(37777, 37778)) return { icon: '🎥', label: 'Cámara/NVR Dahua' };
   if (has(8000) && has(554, 80, 443)) return { icon: '🎥', label: 'Cámara/NVR Hikvision' };
   if (has(34567)) return { icon: '📼', label: 'DVR (Xiongmai/genérico)' };
@@ -87,3 +92,23 @@ export function classify(open: number[], opts: { self?: boolean; gateway?: boole
 }
 
 export const portLabel = (p: number) => (PORT_NAMES[p] ? `${p} · ${PORT_NAMES[p]}` : String(p));
+
+// Fabricante probable según los 3 primeros bytes de la MAC (lista corta, solo marcas habituales en CCTV y redes; es una pista).
+const OUI: Record<string, string> = {
+  '4419B6': 'Hikvision', 'BCAD28': 'Hikvision', 'C056E3': 'Hikvision', '2857BE': 'Hikvision', '4CBD8F': 'Hikvision', 'A41437': 'Hikvision', '54C415': 'Hikvision',
+  '3CEF8C': 'Dahua', '4C11BF': 'Dahua', '9002A9': 'Dahua', 'E0508B': 'Dahua', '14A78B': 'Dahua', '38AF29': 'Dahua',
+  'B827EB': 'Raspberry Pi', 'DCA632': 'Raspberry Pi', 'E45F01': 'Raspberry Pi',
+  '50C7BF': 'TP-Link', 'F4F26D': 'TP-Link', '98DAC4': 'TP-Link', 'EC086B': 'TP-Link', '14CC20': 'TP-Link',
+  '245A4C': 'Ubiquiti', '788A20': 'Ubiquiti', 'FCECDA': 'Ubiquiti', '74ACB9': 'Ubiquiti', '0418D6': 'Ubiquiti',
+  '4C5E0C': 'MikroTik', 'E48D8C': 'MikroTik', '2CC81B': 'MikroTik',
+};
+
+/** Fabricante probable de una MAC, o 'MAC privada' si es una dirección aleatoria (típico de teléfonos modernos). */
+export function vendorOf(mac?: string): string | undefined {
+  if (!mac) return undefined;
+  const hex = mac.replace(/[^0-9a-f]/gi, '').toUpperCase();
+  if (hex.length < 6) return undefined;
+  if (OUI[hex.slice(0, 6)]) return OUI[hex.slice(0, 6)];
+  if (parseInt(hex.slice(0, 2), 16) & 2) return 'MAC privada (teléfono)';
+  return undefined;
+}

@@ -8,6 +8,17 @@ export type ChangeEntry = {
 
 export const CHANGELOG: ChangeEntry[] = [
   {
+    version: '1.167',
+    date: '2026-11-28',
+    title: 'Escaneo de red mejorado: equipos conectados a tu red',
+    changes: [
+      'Ahora detecta más equipos: además de los puertos, hace ping y pregunta el nombre por NetBIOS, mDNS y DNS (teléfonos, TV, PC e impresoras).',
+      'Muestra la MAC y el fabricante probable (Hikvision, Dahua, TP-Link, Ubiquiti, MikroTik, Raspberry Pi) cuando el equipo o Android la entregan; las MAC aleatorias se marcan como teléfono.',
+      'Lista más clara: resumen por tipo de equipo, búsqueda, orden por IP, nombre o velocidad, y detalle de cada equipo con botón para abrir su página web.',
+      'Puedes ponerle tu propio nombre a cada equipo (por ejemplo «Cámara entrada»); se guarda en el teléfono y sale en el historial y al copiar el resultado.',
+    ],
+  },
+  {
     version: '1.166',
     date: '2026-11-28',
     title: 'Aviso de versión nueva en las notificaciones',

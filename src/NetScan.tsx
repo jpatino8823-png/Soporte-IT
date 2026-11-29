@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { classify, DETAIL_PORTS, DISCOVERY_PORTS, ipToInt, parseRange, portLabel, suggestRange } from './netscan/net';
+import { classify, DETAIL_PORTS, DISCOVERY_PORTS, ipToInt, parseRange, portLabel, suggestRange, vendorOf } from './netscan/net';
 import { nativeScan, type HostResult, type NetInfo } from './netscan/native';
-import { clearScans, diffScans, loadScans, saveScan, type SavedHost, type SavedScan } from './netscan/history';
+import { clearScans, deviceKey, diffScans, loadNames, loadScans, saveName, saveScan, type SavedHost, type SavedScan } from './netscan/history';
 
 // Módulo del técnico: escaneo de la red local (equipos encendidos, puertos abiertos y tipo probable de equipo).
 // Solo funciona en la app de Android: un navegador no puede abrir conexiones a la red local. El escaneo prueba conexiones TCP a
-// cada IP; no usa ping ICMP ni lee direcciones MAC (Android no lo permite a las apps).
+// cada IP, hace ping, pregunta el nombre (NetBIOS/mDNS/DNS) y, cuando Android lo permite, muestra la MAC y el fabricante.
 
 type Found = HostResult & { open: number[] };
+
+const webUrl = (ip: string, http?: number, https?: number) =>
+  http ? `http://${ip}${http === 80 ? '' : ':' + http}` : `https://${ip}${https === 443 ? '' : ':' + https}`;
 
 const sortIp = (a: { ip: string }, b: { ip: string }) => ipToInt(a.ip) - ipToInt(b.ip);
 
@@ -16,7 +19,7 @@ export default function NetScan() {
   const [info, setInfo] = useState<NetInfo | null>(null);
   const [range, setRange] = useState('');
   const [detail, setDetail] = useState(true);
-  const [names, setNames] = useState(true);
+  const [resolveNm, setResolveNm] = useState(true);
   const [running, setRunning] = useState(false);
   const [phase, setPhase] = useState('');
   const [progress, setProgress] = useState({ done: 0, total: 0 });
@@ -26,6 +29,11 @@ export default function NetScan() {
   const [diff, setDiff] = useState<{ added: string[]; removed: SavedHost[]; hasPrev: boolean } | null>(null);
   const [openScan, setOpenScan] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [names, setNamesMap] = useState<Record<string, string>>(loadNames);
+  const [q, setQ] = useState('');
+  const [kindFilter, setKindFilter] = useState('');
+  const [sortBy, setSortBy] = useState<'ip' | 'name' | 'ms'>('ip');
+  const [openIp, setOpenIp] = useState<string | null>(null);
   const stop = useRef(false);
   const rangeTouched = useRef(false);
 
@@ -45,7 +53,9 @@ export default function NetScan() {
     void readInfo();
   }, [readInfo]);
 
-  const kindOf = (h: { ip: string; open: number[] }) => classify(h.open, { self: !!info?.ip && h.ip === info.ip, gateway: !!info?.gateway && h.ip === info.gateway });
+  const kindOf = (h: { ip: string; open: number[]; mac?: string; hostname?: string }) =>
+    classify(h.open, { self: !!info?.ip && h.ip === info.ip, gateway: !!info?.gateway && h.ip === info.gateway, vendor: vendorOf(h.mac), mac: h.mac, hostname: h.hostname });
+  const labelOf = (h: { ip: string; mac?: string }) => names[deviceKey(h)] ?? names[h.ip] ?? '';
 
   const start = async () => {
     if (!native || running) return;
@@ -77,10 +87,10 @@ export default function NetScan() {
         setProgress({ done: 0, total: ips.length });
         const DCH = 4;
         for (let i = 0; i < ips.length && !stop.current; i += DCH) {
-          const r = await native.scanHosts({ hosts: ips.slice(i, i + DCH), ports: detail ? DETAIL_PORTS : DISCOVERY_PORTS, timeoutMs: 600, resolveNames: names });
+          const r = await native.scanHosts({ hosts: ips.slice(i, i + DCH), ports: detail ? DETAIL_PORTS : DISCOVERY_PORTS, timeoutMs: 600, resolveNames: resolveNm });
           for (const h of r.results) {
             const cur = alive.get(h.ip);
-            if (cur) alive.set(h.ip, { ...cur, open: [...new Set([...(cur.open ?? []), ...(h.open ?? [])])].sort((a, b) => a - b), hostname: h.hostname || cur.hostname, latencyMs: h.latencyMs ?? cur.latencyMs });
+            if (cur) alive.set(h.ip, { ...cur, open: [...new Set([...(cur.open ?? []), ...(h.open ?? [])])].sort((a, b) => a - b), hostname: h.hostname || cur.hostname, mac: h.mac || cur.mac, latencyMs: h.latencyMs ?? cur.latencyMs });
           }
           setProgress({ done: Math.min(i + DCH, ips.length), total: ips.length });
           publish();
@@ -89,7 +99,7 @@ export default function NetScan() {
       if (stop.current) {
         setPhase('Escaneo detenido.');
       } else {
-        const saved: SavedHost[] = [...alive.values()].sort(sortIp).map((h) => ({ ip: h.ip, hostname: h.hostname, open: h.open, kind: kindOf(h).label }));
+        const saved: SavedHost[] = [...alive.values()].sort(sortIp).map((h) => ({ ip: h.ip, hostname: h.hostname, open: h.open, kind: kindOf(h).label, mac: h.mac, name: labelOf(h) || undefined }));
         const prev = loadScans().find((s) => s.range === range.trim());
         setDiff(diffScans(saved, prev));
         setScans(saveScan({ id: String(Date.now()), at: new Date().toISOString(), range: range.trim(), hosts: saved }));
@@ -103,8 +113,38 @@ export default function NetScan() {
     }
   };
 
-  const asText = (list: { ip: string; hostname?: string; open: number[]; latencyMs?: number | null }[]) =>
-    [`Escaneo de red ${range.trim()} · ${new Date().toLocaleString('es-PA')}`, ...list.map((h) => `${h.ip}${h.hostname ? ` (${h.hostname})` : ''} · ${kindOf(h).label}${h.open.length ? ' · puertos ' + h.open.join(', ') : ''}`)].join('\n');
+  const asText = (list: Found[]) =>
+    [
+      `Escaneo de red ${range.trim()} · ${new Date().toLocaleString('es-PA')} · ${list.length} equipos`,
+      ...list.map((h) => `${h.ip}${labelOf(h) ? ` [${labelOf(h)}]` : ''}${h.hostname ? ` (${h.hostname})` : ''} · ${kindOf(h).label}${h.mac ? ' · MAC ' + h.mac : ''}${vendorOf(h.mac) ? ' · ' + vendorOf(h.mac) : ''}${h.open.length ? ' · puertos ' + h.open.join(', ') : ''}`),
+    ].join('\n');
+
+  const rename = (h: Found) => {
+    const n = window.prompt(`Nombre para ${h.ip} (déjalo vacío para quitarlo):`, labelOf(h));
+    if (n !== null) setNamesMap(saveName(deviceKey(h), n));
+  };
+
+  const kinds = useMemo(() => {
+    const m = new Map<string, { icon: string; n: number }>();
+    for (const h of found) {
+      const k = classify(h.open, { self: !!info?.ip && h.ip === info.ip, gateway: !!info?.gateway && h.ip === info.gateway, vendor: vendorOf(h.mac), mac: h.mac, hostname: h.hostname });
+      m.set(k.label, { icon: k.icon, n: (m.get(k.label)?.n ?? 0) + 1 });
+    }
+    return [...m.entries()].sort((a, b) => b[1].n - a[1].n);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [found, info]);
+
+  const shown = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    const list = found.filter((h) => {
+      if (kindFilter && kindOf(h).label !== kindFilter) return false;
+      if (!t) return true;
+      return [h.ip, h.hostname, h.mac, vendorOf(h.mac), kindOf(h).label, labelOf(h)].some((x) => (x ?? '').toLowerCase().includes(t));
+    });
+    const nm = (h: Found) => (labelOf(h) || h.hostname || '~').toLowerCase();
+    return [...list].sort(sortBy === 'name' ? (a, b) => nm(a).localeCompare(nm(b)) : sortBy === 'ms' ? (a, b) => (a.latencyMs ?? 9e9) - (b.latencyMs ?? 9e9) : sortIp);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [found, q, kindFilter, sortBy, names, info]);
 
   const copy = async () => {
     try {
@@ -184,7 +224,7 @@ export default function NetScan() {
             <input type="checkbox" checked={detail} onChange={(e) => setDetail(e.target.checked)} disabled={running} /> Revisar puertos de cámaras y servicios (más lento)
           </label>
           <label>
-            <input type="checkbox" checked={names} onChange={(e) => setNames(e.target.checked)} disabled={running} /> Buscar nombres de equipo
+            <input type="checkbox" checked={resolveNm} onChange={(e) => setResolveNm(e.target.checked)} disabled={running} /> Buscar nombres y MAC de los equipos
           </label>
         </div>
         <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
@@ -220,8 +260,8 @@ export default function NetScan() {
           </p>
         )}
         <p className="muted" style={{ fontSize: 12, marginBottom: 0 }}>
-          Escanea solo redes propias o con permiso del cliente. Android no permite leer la dirección MAC ni hacer ping, por eso un equipo se detecta cuando
-          responde (o rechaza) una conexión a puertos comunes; un equipo con todos los puertos filtrados puede no aparecer.
+          Escanea solo redes propias o con permiso del cliente. Un equipo se detecta si responde al ping o a una conexión en puertos comunes. Los que bloquean todo
+          (algunos teléfonos con la pantalla apagada) pueden no aparecer; vuelve a escanear. La MAC solo se muestra si el equipo la entrega (PC Windows) o Android la permite.
         </p>
       </div>
 
@@ -241,34 +281,83 @@ export default function NetScan() {
 
       {found.length > 0 && (
         <div className="card">
-          <h3 style={{ marginTop: 0 }}>Equipos encontrados ({found.length})</h3>
+          <h3 style={{ marginTop: 0 }}>
+            Equipos conectados a la red ({found.length}
+            {shown.length !== found.length ? `, mostrando ${shown.length}` : ''})
+          </h3>
+          <div className="ns-chips" role="group" aria-label="Filtrar por tipo">
+            <button type="button" className={`ns-chip${kindFilter === '' ? ' on' : ''}`} aria-pressed={kindFilter === ''} onClick={() => setKindFilter('')}>
+              Todos {found.length}
+            </button>
+            {kinds.map(([label, k]) => (
+              <button key={label} type="button" className={`ns-chip${kindFilter === label ? ' on' : ''}`} aria-pressed={kindFilter === label} onClick={() => setKindFilter(kindFilter === label ? '' : label)}>
+                {k.icon} {label} {k.n}
+              </button>
+            ))}
+          </div>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por IP, nombre, MAC o marca" aria-label="Buscar equipo" style={{ flex: '1 1 200px' }} autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+            <select value={sortBy} onChange={(e) => setSortBy(e.target.value as 'ip' | 'name' | 'ms')} aria-label="Ordenar">
+              <option value="ip">Ordenar: IP</option>
+              <option value="name">Ordenar: nombre</option>
+              <option value="ms">Ordenar: más rápido</option>
+            </select>
+          </div>
           <ul className="ns-list">
-            {found.map((h) => {
+            {shown.map((h) => {
               const k = kindOf(h);
               const isNew = diff?.added.includes(h.ip);
+              const alias = labelOf(h);
+              const vendor = vendorOf(h.mac);
+              const web = h.open.find((p) => [80, 8080, 8081, 81, 9000].includes(p));
+              const webs = h.open.find((p) => [443, 8443].includes(p));
+              const isOpen = openIp === h.ip;
               return (
                 <li key={h.ip} className="ns-item">
-                  <div className="ns-top">
+                  <button type="button" className="ns-row" aria-expanded={isOpen} onClick={() => setOpenIp(isOpen ? null : h.ip)}>
                     <span aria-hidden="true" className="ns-ico">{k.icon}</span>
-                    <div style={{ minWidth: 0 }}>
-                      <strong>{h.ip}</strong> {isNew && <span className="ns-new">nuevo</span>}
-                      <div className="muted" style={{ fontSize: 13 }}>
+                    <span style={{ minWidth: 0, flex: 1, textAlign: 'left' }}>
+                      <strong>{alias || h.hostname || h.ip}</strong> {isNew && <span className="ns-new">nuevo</span>}
+                      <span className="muted" style={{ display: 'block', fontSize: 13 }}>
+                        {(alias || h.hostname) ? `${h.ip} · ` : ''}
                         {k.label}
-                        {h.hostname ? ` · ${h.hostname}` : ''}
+                        {vendor ? ` · ${vendor}` : ''}
                         {h.latencyMs != null ? ` · ${Math.round(h.latencyMs)} ms` : ''}
+                      </span>
+                    </span>
+                    <span aria-hidden="true">{isOpen ? '▴' : '▾'}</span>
+                  </button>
+                  {isOpen && (
+                    <div className="ns-more">
+                      <dl className="ns-dl">
+                        <dt>IP</dt><dd>{h.ip}</dd>
+                        <dt>Nombre de red</dt><dd>{h.hostname || '—'}</dd>
+                        <dt>Mi nombre</dt><dd>{alias || '—'}</dd>
+                        <dt>MAC</dt><dd>{h.mac || 'No disponible'}</dd>
+                        <dt>Fabricante</dt><dd>{vendor || '—'}</dd>
+                      </dl>
+                      {h.open.length > 0 && (
+                        <div className="ns-ports">
+                          {h.open.map((p) => (
+                            <span key={p} className="ns-port">{portLabel(p)}</span>
+                          ))}
+                        </div>
+                      )}
+                      <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                        <button type="button" className="ghost" onClick={() => rename(h)}>✏️ Poner nombre</button>
+                        <button type="button" className="ghost" onClick={() => void navigator.clipboard?.writeText(h.ip)}>📋 Copiar IP</button>
+                        {(web || webs) && (
+                          <a className="btn-link" href={webUrl(h.ip, web, webs)} target="_blank" rel="noopener noreferrer">
+                            🌐 Abrir página
+                          </a>
+                        )}
                       </div>
-                    </div>
-                  </div>
-                  {h.open.length > 0 && (
-                    <div className="ns-ports">
-                      {h.open.map((p) => (
-                        <span key={p} className="ns-port">{portLabel(p)}</span>
-                      ))}
                     </div>
                   )}
                 </li>
               );
             })}
+            {!shown.length && <li className="muted">Ningún equipo coincide con el filtro.</li>}
           </ul>
         </div>
       )}
@@ -291,8 +380,9 @@ export default function NetScan() {
                   <ul className="ns-sub">
                     {s.hosts.map((h) => (
                       <li key={h.ip}>
-                        <strong>{h.ip}</strong> · {h.kind}
+                        <strong>{h.ip}</strong> · {h.name || h.kind}
                         {h.hostname ? ` · ${h.hostname}` : ''}
+                        {h.mac ? ` · ${h.mac}` : ''}
                         {h.open.length ? ` · ${h.open.join(', ')}` : ''}
                       </li>
                     ))}

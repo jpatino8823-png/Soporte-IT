@@ -2,7 +2,7 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
 export type NetInfo = { ip: string | null; prefix: number | null; gateway: string | null; dns: string[]; wifi: boolean; connected: boolean };
-export type HostResult = { ip: string; alive: boolean; latencyMs: number | null; open: number[]; hostname?: string };
+export type HostResult = { ip: string; alive: boolean; latencyMs: number | null; open: number[]; hostname?: string; mac?: string };
 
 type NetScanPlugin = {
   getNetworkInfo(): Promise<NetInfo>;
