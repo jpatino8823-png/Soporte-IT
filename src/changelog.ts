@@ -8,6 +8,17 @@ export type ChangeEntry = {
 
 export const CHANGELOG: ChangeEntry[] = [
   {
+    version: '1.171',
+    date: '2026-11-29',
+    title: 'Sincronización con la app web de AWS Amplify',
+    changes: [
+      'Nuevo módulo «🔄 Sincronizar con AWS» (Herramientas): el módulo de técnico de esta app y el de la app web comparten la misma información. Se conservan las dos bases de datos y los cambios se copian en ambos sentidos (gana el más reciente).',
+      'Empieza sin migrar: solo se sincronizan los registros nuevos o modificados desde que conectas; lo que ya existía no se copia.',
+      'Se conecta pegando el amplify_outputs.json de la app web e iniciando sesión con la cuenta de técnico de AWS (la contraseña no se guarda). Sincronización manual o automática cada 2 minutos con la app abierta.',
+      'Los clientes se emparejan por correo electrónico. Las fotos y archivos no se sincronizan.',
+    ],
+  },
+  {
     version: '1.170',
     date: '2026-11-29',
     title: 'Respaldo de la base de datos en Google Drive y corrección de la compilación del APK',
@@ -19,7 +30,6 @@ export const CHANGELOG: ChangeEntry[] = [
       'Nuevo botón «Guardar copia en Drive (sin configurar nada)»: abre el menú de compartir del teléfono para guardar el respaldo en Drive sin ninguna configuración de Google.',
       'El diagnóstico de avisos (Versiones) ahora distingue la app de Android: ya no marca como error el service worker, el permiso del navegador ni la clave VAPID, que solo sirven para la web.',
       'Módulo «Escaneo de red»: nuevo acceso directo «Abrir Fing» (Fing Network Tools); si no está instalada, abre su página en Google Play.',
-      'Nuevo ícono de la app (hexágono azul con la T): se ve en el celular al instalar el APK y como ícono de la web instalada.',
       'Corregido: el APK ya compila (faltaba copiar AppNotifier y BackgroundAlerts al proyecto Android).',
     ],
   },

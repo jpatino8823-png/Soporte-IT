@@ -19,6 +19,8 @@ import History from './History';
 import UpdateHistory from './UpdateHistory';
 import DriveBackup from './DriveBackup';
 import { startAutoBackup } from './driveBackup';
+import { startAutoSync } from './sync/sync';
+import Sync from './Sync';
 import BankAccountsManager from './BankAccountsManager';
 import PreinspectionModule from './Preinspection';
 import Inventory from './Inventory';
@@ -74,6 +76,7 @@ export default function App({
   const [showNet, setShowNet] = useState(false);
   const [showScan, setShowScan] = useState(false);
   const [showDrive, setShowDrive] = useState(false);
+  const [showSync, setShowSync] = useState(false);
   const [showClients, setShowClients] = useState(false);
   const [showCard, setShowCard] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
@@ -139,6 +142,12 @@ export default function App({
   useEffect(() => {
     if (!me?.isTech) return;
     return startAutoBackup();
+  }, [me?.isTech]);
+
+  // Sincronización con la app web de AWS (solo técnico, solo si la conectó en «Sincronizar con AWS»).
+  useEffect(() => {
+    if (!me?.isTech) return;
+    return startAutoSync();
   }, [me?.isTech]);
 
   useEffect(() => {
@@ -258,6 +267,7 @@ export default function App({
       setShowNet(false);
       setShowScan(false);
       setShowDrive(false);
+      setShowSync(false);
       setShowClients(false);
       setShowCard(false);
       setShowPre(false);
@@ -390,7 +400,7 @@ export default function App({
   }
 
   // Navegación del módulo técnico: una sola sección visible a la vez.
-  type Section = 'home' | 'history' | 'inv' | 'specs' | 'manuals' | 'income' | 'billing' | 'efact' | 'remote' | 'orders' | 'chat' | 'pre' | 'banks' | 'products' | 'updates' | 'drive' | 'net' | 'scan' | 'guest' | 'card' | 'clients' | 'profile';
+  type Section = 'home' | 'history' | 'inv' | 'specs' | 'manuals' | 'income' | 'billing' | 'efact' | 'remote' | 'orders' | 'chat' | 'pre' | 'banks' | 'products' | 'updates' | 'drive' | 'sync' | 'net' | 'scan' | 'guest' | 'card' | 'clients' | 'profile';
   const goTo = (sec: Section) => {
     setShowHistory(sec === 'history');
     setShowInv(sec === 'inv');
@@ -410,6 +420,7 @@ export default function App({
     setShowNet(sec === 'net' && !!me?.isTech); // solo el técnico
     setShowScan(sec === 'scan' && !!me?.isTech); // solo el técnico
     setShowDrive(sec === 'drive' && !!me?.isTech); // solo el técnico
+    setShowSync(sec === 'sync' && !!me?.isTech); // solo el técnico
     setShowClients(sec === 'clients' && !!me?.isTech); // solo el técnico entra a Clientes
     setShowCard(sec === 'card');
     setShowProfile(sec === 'profile');
@@ -460,6 +471,8 @@ export default function App({
           ? 'scan'
           : showDrive
           ? 'drive'
+          : showSync
+          ? 'sync'
           : showUpdates
           ? 'updates'
           : showHistory
@@ -487,6 +500,7 @@ export default function App({
     { id: 'net', icon: '📡', label: 'Red y velocidad' },
     { id: 'scan', icon: '🛰️', label: 'Escaneo de red' },
     { id: 'drive', icon: '☁️', label: 'Respaldo en Drive' },
+    { id: 'sync', icon: '🔄', label: 'Sincronizar con AWS' },
     { id: 'updates', icon: '🆕', label: 'Versiones' },
   ];
 
@@ -507,6 +521,7 @@ export default function App({
     pre: 'Preinspecciones de cámaras: crea, edita e imprime.',
     products: 'Agrega tus productos con su precio: aparecen para tocar y agregar al cotizar y al facturar.',
     banks: 'Toca una cuenta para modificarla o agrega una nueva.',
+    sync: 'Mantiene esta app y la app web de AWS Amplify con los mismos datos (sincronización en ambos sentidos).',
     drive: 'Copia de seguridad de la base de datos y las fotos en tu Google Drive: respaldo manual o automático y restauración.',
     updates: 'Toca una versión para ver u ocultar sus cambios.',
     scan: 'Escanea la red Wi‑Fi a la que está conectado el teléfono: equipos encendidos, cámaras/NVR, impresoras, puertos abiertos y cambios respecto al escaneo anterior (solo en la app de Android).',
@@ -552,6 +567,8 @@ export default function App({
       <NetTest />
     ) : activeSection === 'scan' && !!me?.isTech ? (
       <NetScan />
+    ) : activeSection === 'sync' && !!me?.isTech ? (
+      <Sync onBack={() => goTo('home')} />
     ) : activeSection === 'drive' && !!me?.isTech ? (
       <DriveBackup onBack={() => goTo('home')} />
     ) : activeSection === 'updates' ? (

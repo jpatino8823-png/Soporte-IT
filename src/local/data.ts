@@ -105,7 +105,7 @@ function modelApi(model: string) {
       const u = currentUser();
       if (!u && !(model === 'GuestQuote' || model === 'GuestRequest')) return fail('Debes iniciar sesión.');
       const t = nowIso();
-      const row: Row = { ...clone(input), id: input.id ?? crypto.randomUUID(), createdAt: t, updatedAt: t };
+      const row: Row = { ...clone(input), id: input.id ?? crypto.randomUUID(), createdAt: input.createdAt ?? t, updatedAt: input.updatedAt ?? t }; // createdAt/updatedAt solo vienen de la sincronización con AWS
       if (OWNER_FIELD.has(model) && !row.owner && u) row.owner = u.sub;
       if (cloudEnabled) {
         try {
@@ -127,7 +127,7 @@ function modelApi(model: string) {
       for (const [k, v] of Object.entries(clone(input))) {
         if (v !== undefined) row[k] = v;
       }
-      row.updatedAt = nowIso();
+      row.updatedAt = input.updatedAt ?? nowIso();
       if (cloudEnabled) {
         try {
           await setDoc(doc(fs, model, row.id), sanitize(row), { merge: true });
