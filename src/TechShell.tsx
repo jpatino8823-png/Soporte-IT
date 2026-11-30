@@ -4,7 +4,7 @@ import type { ModuleTab } from './ModuleNav';
 const GROUPS: { title: string; ids: string[] }[] = [
   { title: 'Trabajo', ids: ['home', 'chat', 'clients', 'orders', 'remote', 'guest', 'pre'] },
   { title: 'Dinero', ids: ['billing', 'efact', 'products', 'income', 'banks', 'history'] },
-  { title: 'Herramientas', ids: ['inv', 'specs', 'manuals', 'profile', 'card', 'net', 'scan', 'drive', 'sync', 'updates'] },
+  { title: 'Herramientas', ids: ['inv', 'specs', 'manuals', 'profile', 'card', 'net', 'scan', 'drive', 'updates'] },
 ];
 
 // Módulos agrupados (los que no estén en ningún grupo van al final, en "Otros").
