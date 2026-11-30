@@ -58,7 +58,26 @@ export default function Sync({ onBack }: { onBack: () => void }) {
 
       {!cfg ? (
         <>
-          <label>Pega el contenido de <code>amplify_outputs.json</code> de la app web</label>
+          <label>Sube el archivo <code>amplify_outputs.json</code> de la app web</label>
+          <input
+            type="file"
+            accept=".json,application/json,text/plain"
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              if (!f) return;
+              try {
+                const txt = await f.text();
+                JSON.parse(txt);
+                setJson(txt);
+                setError('');
+              } catch {
+                setError('El archivo no es un JSON válido.');
+              }
+              e.target.value = '';
+            }}
+          />
+          {json && <p className="muted">✓ Archivo cargado ({json.length} caracteres)</p>}
+          <label>…o pega su contenido</label>
           <textarea rows={5} value={json} onChange={(e) => setJson(e.target.value)} placeholder='{"auth":{...},"data":{...}}' />
           <label>Correo del técnico en AWS</label>
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoCapitalize="none" />
