@@ -2891,3 +2891,16 @@ button, a, select, summary, label { touch-action: manipulation; }
 .ns-dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; font-size: 14px; }
 .ns-dl dt { color: rgba(128,128,128,1); }
 .ns-dl dd { margin: 0; overflow-wrap: anywhere; }
+
+
+/* ── iPhone / iPad (Safari y app instalada) ───────────────────────────────── */
+/* Con la barra de estado translúcida la app se dibuja bajo la muesca: se deja el margen seguro. */
+.topbar { padding-top: calc(8px + env(safe-area-inset-top, 0px)); padding-left: calc(14px + env(safe-area-inset-left, 0px)); padding-right: calc(14px + env(safe-area-inset-right, 0px)); }
+body { padding-bottom: env(safe-area-inset-bottom, 0px); -webkit-text-size-adjust: 100%; }
+.role-screen { min-height: 100dvh; }
+.modal-bg { padding-top: calc(16px + env(safe-area-inset-top, 0px)); padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+/* Solo iOS: con letra menor de 16 px Safari hace zoom al tocar un campo y desacomoda la pantalla. */
+@supports (-webkit-touch-callout: none) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea { font-size: 16px !important; }
+  button { -webkit-tap-highlight-color: transparent; }
+}

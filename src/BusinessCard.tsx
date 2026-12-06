@@ -173,6 +173,8 @@ const isNative = () => {
   }
 };
 
+const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
 const blobToBase64 = (blob: Blob) =>
   new Promise<string>((resolve, reject) => {
     const r = new FileReader();
@@ -193,6 +195,17 @@ async function saveFile(blob: Blob, filename: string, mime: string, title: strin
       subject: title,
       body: text,
     });
+    return;
+  }
+  const file = new File([blob], filename, { type: mime });
+  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+  if (isIos() && nav.canShare?.({ files: [file] })) {
+    // Safari de iPhone no descarga bien con enlaces: el menú de compartir ofrece «Guardar imagen», «Guardar en Archivos» e «Imprimir».
+    try {
+      await navigator.share({ files: [file], title });
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === 'AbortError')) throw e;
+    }
     return;
   }
   const a = document.createElement('a');
@@ -275,8 +288,8 @@ export default function BusinessCard({ onBack }: { onBack: () => void }) {
   };
 
   const print = async () => {
-    if (isNative()) {
-      // El WebView de Android no imprime: se abre el menú con el PDF (elige "Imprimir" o tu app de impresión).
+    if (isNative() || isIos()) {
+      // El WebView de Android y la app instalada en iPhone no imprimen directo: se abre el menú con el PDF (elige "Imprimir" o tu app de impresión).
       try {
         await saveFile(await toPdf(svg), 'tarjeta-tekno-soluciones.pdf', 'application/pdf', 'Imprimir tarjeta', shareText);
       } catch (e) {

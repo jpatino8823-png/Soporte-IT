@@ -14,6 +14,7 @@ export const CHANGELOG: ChangeEntry[] = [
     changes: [
       'La nube pasa de Firebase a Supabase (plan gratuito, sin tarjeta): cuentas, base de datos PostgreSQL, archivos y cambios en vivo. Guía en el README, sección C, y script `supabase/schema.sql`.',
       'Nueva insignia «Base de datos» en la barra del técnico: dice si la app está conectada, si faltan las tablas o si está en modo local.',
+      'Compatible con iPhone y iPad como app instalable (Safari → Compartir → Añadir a pantalla de inicio): ícono propio, márgenes de la muesca, sin zoom al escribir y guía de instalación dentro de la app.',
       'Tarjeta digital: descargar como imagen (PNG), descargar como PDF e imprimir (en el APK abre el menú de compartir con el PDF).',
       'Notificaciones con la app cerrada funcionando con Supabase: cada ~15 minutos el teléfono revisa solicitudes, mensajes, cotizaciones y avisos nuevos. Vuelve a ejecutar supabase/schema.sql (agrega la tabla alert_devices y la función alerts_since).',
     ],

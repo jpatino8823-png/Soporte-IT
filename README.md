@@ -50,6 +50,16 @@ que el usuario toque «Instalar»; la primera vez también pide permitir «insta
 También puedes generarlo en tu PC con Android Studio: `npm install`, `npm run android:add` (una vez), `npm run android:sync`,
 `npm run android:open` y Build → Build APK.
 
+## iPhone y iPad
+
+No hay APK para iPhone (una app nativa exige una Mac y la cuenta de Apple Developer, ~99 USD/año). Se usa como **app web instalada**:
+1. Publica la web (Amplify, Netlify, Vercel o GitHub Pages: debe ser **https**).
+2. En el iPhone abre la dirección en **Safari** → **Compartir** → **Añadir a pantalla de inicio**.
+
+Funciona: cuentas, base de datos en vivo, fotos, cámara y lector de QR, tarjeta digital (imagen/PDF por el menú de compartir), PDF, firma.
+No funciona en iPhone: **Escaneo de red** (solo Android), **avisos con la app cerrada** (necesitan notificaciones push de Apple con un servidor propio) y la
+actualización automática del APK. Respaldo en Drive solo con `VITE_GOOGLE_CLIENT_ID` (versión web).
+
 ## E. Respaldo en Google Drive (módulo «☁️ Respaldo en Drive»)
 
 Guarda la base de datos (un archivo `datos-AAAA-MM-DD.json` por día, se conservan 14) y las fotos en la carpeta
