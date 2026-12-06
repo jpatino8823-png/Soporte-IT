@@ -967,3 +967,13 @@ export function buildPreinspectionPdf(o: PreinspectionPdfData): Blob {
   d.text(L, H - 35, `${BUSINESS.name} · ${BUSINESS.service} · Técnico: ${getTechProfile().name}`, 8, { gray: true });
   return d.finish();
 }
+
+// PDF de una sola página A4 con la tarjeta digital (imagen JPEG) centrada sobre el fondo de la tarjeta. Sin cifrado: se puede imprimir en cualquier visor.
+export function buildCardPdf(img: PdfLogo): Blob {
+  const d = new Doc();
+  d.logo = img;
+  d.fill(0, 0, W, H, '0.051 0.082 0.153');
+  const h = W * (img.h / img.w);
+  d.image(0, (H - h) / 2, W, h);
+  return d.finish(false);
+}

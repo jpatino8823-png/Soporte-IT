@@ -37,6 +37,7 @@ import { useChat } from './chat';
 import { QuakeBanner } from './Quakes';
 import { TechStatusBadge, TechStatusControl, useTechStatus } from './techStatus';
 import { ConnectionBadge, OfflineBanner } from './ConnectionBadge';
+import { DbStatus } from './DbStatus';
 import DeployBar from './DeployBar';
 import { loadMeCache, saveMeCache, setOfflineOwner } from './offline';
 import GuestQuotes, { useGuestQuoteCount } from './GuestQuotes';
@@ -655,6 +656,7 @@ export default function App({
         </div>
         <div className="row topbar-right">
           <ConnectionBadge />
+          {me.isTech && <DbStatus />}
           <TechStatusBadge status={techStatus} />
           <InstallButton />
           {!me.isTech && (

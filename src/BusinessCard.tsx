@@ -3,6 +3,8 @@ import { businessLabel, getTechProfile } from './techProfileStore';
 import { useEffect, useMemo, useState } from 'react';
 import { BUSINESS, waLink } from './config';
 import { makeQr } from './qr';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+import { buildCardPdf } from './pdf';
 
 // Tarjeta de presentación digital de Tekno Soluciones: se arma como SVG para verla, compartirla, descargarla o imprimirla.
 
@@ -127,7 +129,7 @@ const loadSettings = (): Settings => {
   }
 };
 
-const toPng = (svg: string): Promise<Blob> =>
+const drawCard = (svg: string): Promise<HTMLCanvasElement> =>
   new Promise((resolve, reject) => {
     const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
     const img = new Image();
@@ -137,9 +139,11 @@ const toPng = (svg: string): Promise<Blob> =>
       c.height = 1580;
       const ctx = c.getContext('2d');
       if (!ctx) return reject(new Error('Sin canvas'));
+      ctx.fillStyle = '#0d1527';
+      ctx.fillRect(0, 0, c.width, c.height);
       ctx.drawImage(img, 0, 0, c.width, c.height);
       URL.revokeObjectURL(url);
-      c.toBlob((b) => (b ? resolve(b) : reject(new Error('No se pudo crear la imagen'))), 'image/png');
+      resolve(c);
     };
     img.onerror = () => {
       URL.revokeObjectURL(url);
@@ -147,6 +151,58 @@ const toPng = (svg: string): Promise<Blob> =>
     };
     img.src = url;
   });
+
+const toPng = async (svg: string): Promise<Blob> => {
+  const c = await drawCard(svg);
+  return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error('No se pudo crear la imagen'))), 'image/png'));
+};
+
+// PDF A4 con la tarjeta (imagen JPEG incrustada).
+const toPdf = async (svg: string): Promise<Blob> => {
+  const c = await drawCard(svg);
+  const b64 = c.toDataURL('image/jpeg', 0.95).split(',')[1];
+  if (!b64) throw new Error('No se pudo crear el PDF');
+  return buildCardPdf({ w: c.width, h: c.height, data: atob(b64) });
+};
+
+const isNative = () => {
+  try {
+    return Capacitor.isNativePlatform();
+  } catch {
+    return false;
+  }
+};
+
+const blobToBase64 = (blob: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',')[1] ?? '');
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+
+// Guarda un archivo: en el navegador lo descarga; en la app de Android abre el menú de compartir
+// (ahí se elige Guardar en el teléfono, Drive, Imprimir, WhatsApp…), porque el WebView no descarga archivos.
+async function saveFile(blob: Blob, filename: string, mime: string, title: string, text: string) {
+  if (isNative()) {
+    await registerPlugin<{ shareFile(o: Record<string, unknown>): Promise<void> }>('AppUpdate').shareFile({
+      base64: await blobToBase64(blob),
+      filename,
+      mime,
+      title,
+      subject: title,
+      body: text,
+    });
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
 
 export default function BusinessCard({ onBack }: { onBack: () => void }) {
   useTechProfile(); // vuelve a dibujar la tarjeta si el técnico cambia su WhatsApp
@@ -186,14 +242,17 @@ export default function BusinessCard({ onBack }: { onBack: () => void }) {
 
   const download = async () => {
     try {
-      const blob = await toPng(svg);
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'tarjeta-tekno-soluciones.png';
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      await saveFile(await toPng(svg), 'tarjeta-tekno-soluciones.png', 'image/png', 'Tarjeta digital', shareText);
     } catch (e) {
       flash(e instanceof Error ? e.message : 'No se pudo descargar');
+    }
+  };
+
+  const downloadPdf = async () => {
+    try {
+      await saveFile(await toPdf(svg), 'tarjeta-tekno-soluciones.pdf', 'application/pdf', 'Tarjeta digital', shareText);
+    } catch (e) {
+      flash(e instanceof Error ? e.message : 'No se pudo crear el PDF');
     }
   };
 
@@ -215,7 +274,16 @@ export default function BusinessCard({ onBack }: { onBack: () => void }) {
     }
   };
 
-  const print = () => {
+  const print = async () => {
+    if (isNative()) {
+      // El WebView de Android no imprime: se abre el menú con el PDF (elige "Imprimir" o tu app de impresión).
+      try {
+        await saveFile(await toPdf(svg), 'tarjeta-tekno-soluciones.pdf', 'application/pdf', 'Imprimir tarjeta', shareText);
+      } catch (e) {
+        flash(e instanceof Error ? e.message : 'No se pudo preparar la impresión');
+      }
+      return;
+    }
     const w = window.open('', '_blank');
     if (!w) return flash('El navegador bloqueó la ventana de impresión. Permite ventanas emergentes e inténtalo de nuevo.');
     w.document.write(
@@ -246,8 +314,9 @@ export default function BusinessCard({ onBack }: { onBack: () => void }) {
             <a className="btn-link" href={`https://wa.me/?text=${encodeURIComponent(shareText)}`} target="_blank" rel="noreferrer">
               <button type="button" className="ghost">💬 Por WhatsApp</button>
             </a>
-            <button className="ghost" onClick={download}>⬇️ Descargar imagen</button>
-            <button className="ghost" onClick={print}>🖨️ Imprimir / PDF</button>
+            <button className="ghost" onClick={download}>🖼️ Descargar imagen (PNG)</button>
+            <button className="ghost" onClick={downloadPdf}>📄 Descargar PDF</button>
+            <button className="ghost" onClick={print}>🖨️ Imprimir</button>
             <button className="ghost" onClick={copy}>📋 Copiar texto</button>
           </div>
           {msg && (
