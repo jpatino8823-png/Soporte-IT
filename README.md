@@ -1,7 +1,7 @@
 # Soporte técnico y CCTV
 
-App web (React + Vite) con **Firebase** (cuentas, base de datos y fotos en la nube) que también se compila como
-**APK de Android** con Capacitor. Si no se configura Firebase, funciona en modo local (datos solo en el dispositivo).
+App web (React + Vite) con **Supabase** (cuentas, base de datos PostgreSQL y fotos en la nube, plan gratuito) que también se
+compila como **APK de Android** con Capacitor. Si no se configura Supabase, funciona en modo local (datos solo en el dispositivo).
 
 ## A. Subir a GitHub
 
@@ -68,9 +68,7 @@ Guarda la base de datos (un archivo `datos-AAAA-MM-DD.json` por día, se conserv
 En el navegador (no en el APK) hace falta además un ID de cliente de tipo **Aplicación web** en la variable `VITE_GOOGLE_CLIENT_ID`
 (con el dominio de la web en «Orígenes autorizados de JavaScript»).
 
-**Fotos y archivos:** se leen desde Firebase Storage por URL. Si el respaldo dice «archivos con error», hay que permitir CORS en el
-bucket una vez (en Google Cloud Shell: `gsutil cors set cors.json gs://TU_BUCKET`, con `[{"origin":["*"],"method":["GET"],"maxAgeSeconds":3600}]`).
-Los datos (registros) no necesitan esto. La carpeta `programas/` no se respalda.
+**Fotos y archivos:** se leen desde Supabase Storage por URL firmada (Supabase ya permite CORS, no hace falta configurar nada). La carpeta `programas/` no se respalda.
 
 ## Escaneo de red (módulo del técnico)
 
@@ -80,44 +78,51 @@ qué es cada equipo. Guarda un historial y marca equipos nuevos o que ya no apar
 navegador no puede abrir conexiones a la red local. Detecta equipos por conexión TCP (no ping ni MAC: Android no lo permite).
 Escanea solo redes propias o con permiso del cliente.
 
-## C. Configurar Firebase
+## C. Configurar Supabase (base de datos gratuita)
 
-### 1. Crear el proyecto de Firebase (una sola vez, gratis)
+Plan gratuito (sin tarjeta): 500 MB de base de datos, 1 GB de archivos, 50 000 usuarios activos al mes, cambios en vivo.
+Límites a conocer: un archivo no puede pasar de 50 MB (instaladores grandes de la carpeta `programas/` pueden no caber) y
+**el proyecto se pausa tras 1 semana sin uso** (se reactiva con un clic desde el panel; los datos no se pierden).
 
-1. Entra a https://console.firebase.google.com → **Agregar proyecto**.
-2. **Authentication** → Comenzar → pestaña *Sign-in method* → activa **Correo electrónico/contraseña**.
-3. **Firestore Database** → Crear base de datos (modo producción). Pestaña **Reglas** → pega el contenido de
-   `firebase/firestore.rules` → **Publicar**.
-4. **Storage** → Comenzar (pide plan Blaze en proyectos nuevos; el uso pequeño no cobra) → pestaña **Reglas** → pega
-   `firebase/storage.rules` → Publicar.
-5. **Configuración del proyecto** (engranaje) → *Tus apps* → **</> Web** → registra la app → copia el `firebaseConfig`.
-6. Pega esos valores en `src/firebaseConfig.ts` (apiKey, authDomain, projectId, storageBucket, messagingSenderId, appId).
-   No son secretos: la seguridad la dan las reglas del paso 3 y 4.
-7. En **Authentication → Settings → Dominios autorizados** agrega el dominio donde corre la web (AI Studio u otro). La app de
-   Android usa `localhost`, que ya viene autorizado.
+1. Entra a https://supabase.com → **Start your project** → crea una cuenta → **New project** (nombre, contraseña de base de
+   datos —guárdala—, región cercana, plan **Free**). Espera 1-2 minutos.
+2. **SQL Editor → New query**: pega TODO el contenido de `supabase/schema.sql` → **Run**. Crea las tablas, las reglas de
+   seguridad (RLS), los cambios en vivo y el bucket privado `archivos`.
+3. **Authentication → Sign In / Providers → Email**: deja activado el correo y **desactiva «Confirm email»** (si no, cada
+   cuenta nueva exige abrir un enlace del correo antes de poder entrar).
+4. **Project Settings → API**: copia **Project URL** y la clave **anon public**.
+   (Nunca uses ni pegues la clave `service_role`.)
+5. Pégalas en `src/supabaseConfig.ts` (`url` y `anonKey`). No son secretos: la seguridad la dan las reglas del paso 2.
+   También sirven las variables `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` al compilar.
+6. Haz `git push` (GitHub compila el APK nuevo). En la app, módulo del técnico, la insignia de la barra superior debe decir
+   **☁️ Base de datos: conectada**. Regístrate con **"Soy técnico"**.
+7. Si el celular tenía datos en modo local, no se suben solos: usa **Respaldo en Drive** antes de actualizar y
+   **Restaurar** después de conectar.
+
+> Las notificaciones con la app **cerrada** (versión anterior con Firebase) ya no funcionan; con la app abierta siguen igual.
 
 ## D. Google AI Studio (opcional)
 
 AI Studio (modo Build) importa desde GitHub: sube el **contenido** de esta carpeta a un repositorio
-(`package.json`, `index.html`, `vite.config.ts`, `metadata.json`, `src/`, `firebase/` en la raíz) y en AI Studio usa
+(`package.json`, `index.html`, `vite.config.ts`, `metadata.json`, `src/`, `supabase/` en la raíz) y en AI Studio usa
 **+ (Add files) → Import from GitHub**. Para probar fuera de AI Studio: `npm install` y `npm run dev` (puerto 3000).
 
 ## Cómo se reconoce al técnico
 
-Quien entra o se registra por **"Soy técnico"** se agrega solo al grupo `Tecnicos` (documento `users/{uid}` en Firestore,
-campo `groups`). Quien entra por "Soy cliente" no. Los clientes solo ven sus propias solicitudes, chats, cotizaciones y facturas.
+Quien entra o se registra por **"Soy técnico"** se agrega solo al grupo `Tecnicos` (tabla `profiles`, columna `groups`). Quien entra por "Soy cliente" no. Los clientes solo ven sus propias solicitudes, chats, cotizaciones y facturas.
 
 > **Ojo:** como cualquiera puede elegir "Soy técnico", cualquiera que conozca la dirección de la app podría hacerse técnico
-> y ver todo. Para cerrarlo: en Firestore quita `request.auth.uid == uid ||` de la regla `allow create, update` de
-> `/users/{uid}` y asigna `groups: ["Tecnicos"]` a mano desde la consola solo a los técnicos reales.
+> y ver todo. Para cerrarlo: en `supabase/schema.sql` cambia las políticas `profiles_insert` y `profiles_update` para que solo
+> `public.is_tech()` pueda escribir `groups` (o quita el permiso de `update` de la columna `groups` a los usuarios) y asigna
+> `groups = '{Tecnicos}'` a mano desde **Table Editor → profiles** solo a los técnicos reales.
 
 ## No incluido
 
 Notificaciones push, estado de despliegue de Amplify y emisión real ante la DGI (el comprobante auxiliar queda en modo
-de prueba, sin validez fiscal). Cada documento de Firestore admite hasta 1 MB: las fotos y archivos van a Storage.
+de prueba, sin validez fiscal). Las fotos y archivos van a Storage (bucket `archivos`), no a la tabla de datos.
 
 ## Estructura
 
-`src/local/` capa que reemplaza a AWS Amplify: `cloud.ts` (conexión Firebase y sincronización), `data.ts` (modelos),
+`src/local/` capa que reemplaza a AWS Amplify: `cloud.ts` (conexión Supabase y sincronización), `data.ts` (modelos),
 `auth.ts` y `ui.tsx` (cuentas y pantalla de acceso), `storage.ts` (archivos), `db.ts` (modo local). El resto de `src/` es la
 app original.
