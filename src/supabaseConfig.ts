@@ -9,6 +9,6 @@
  * Si quedan vacías, la app funciona en modo local (datos solo en este dispositivo).
  */
 export const supabaseConfig = {
-  url: 'https://lndcoljfzmfannhpzota.supabase.co/rest/v1/',
-  anonKey: 'sb_publishable_ZJsCjwn9p-UAZga4qtwALw_Zz73iipM',
+  url: '',
+  anonKey: '',
 };

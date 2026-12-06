@@ -8,9 +8,24 @@ import { supabaseConfig } from '../supabaseConfig';
 import { getRows, setRowsMem, type Row } from './db';
 
 const env = import.meta.env as Record<string, string | undefined>;
+// Deja solo «https://REF.supabase.co». Acepta que peguen la URL con ruta (…/rest/v1/, …/auth/v1), con comillas o espacios,
+// la dirección del panel (supabase.com/dashboard/project/REF/…) o solo el REF del proyecto.
+export function normalizeSupabaseUrl(raw: string): string {
+  const t = (raw || '').trim().replace(/^["'`]+|["'`]+$/g, '');
+  if (!t) return '';
+  const dash = t.match(/supabase\.com\/dashboard\/project\/([a-z0-9]{15,25})/i);
+  if (dash) return `https://${dash[1].toLowerCase()}.supabase.co`;
+  if (/^[a-z0-9]{15,25}$/i.test(t)) return `https://${t.toLowerCase()}.supabase.co`;
+  try {
+    return new URL(/^https?:\/\//i.test(t) ? t : `https://${t}`).origin;
+  } catch {
+    return t.replace(/\/+$/, '');
+  }
+}
+
 export const cfg = {
-  url: (env.VITE_SUPABASE_URL || supabaseConfig.url).trim().replace(/\/+$/, ''),
-  anonKey: (env.VITE_SUPABASE_ANON_KEY || supabaseConfig.anonKey).trim(),
+  url: normalizeSupabaseUrl(env.VITE_SUPABASE_URL || supabaseConfig.url),
+  anonKey: (env.VITE_SUPABASE_ANON_KEY || supabaseConfig.anonKey).trim().replace(/^["'`]+|["'`]+$/g, ''),
 };
 export const cloudEnabled = !!(cfg.url && cfg.anonKey);
 /** Nombre corto del proyecto (para mostrarlo). */
@@ -118,6 +133,8 @@ export function friendlyDb(e: { message?: string; code?: string }): string {
   const m = e.message ?? '';
   if (e.code === '42501' || /row-level security|permission denied/i.test(m)) return 'La base de datos negó el permiso: revisa que `supabase/schema.sql` esté ejecutado y que tu usuario sea técnico.';
   if (e.code === 'PGRST205' || e.code === '42P01' || /could not find the table|does not exist/i.test(m)) return 'Faltan las tablas en Supabase: ejecuta `supabase/schema.sql` en el SQL Editor.';
+  if (/invalid path specified/i.test(m)) return 'La URL de Supabase está mal: en src/supabaseConfig.ts debe ser solo https://TUPROYECTO.supabase.co (sin /rest/v1 ni nada después).';
+  if (/invalid api key|no api key/i.test(m)) return 'La clave de Supabase está mal: copia la clave «anon public» o «Publishable» completa (no la service_role).';
   if (/failed to fetch|network/i.test(m)) return 'Sin conexión. Revisa tu internet.';
   return m || 'No se pudo completar la operación.';
 }

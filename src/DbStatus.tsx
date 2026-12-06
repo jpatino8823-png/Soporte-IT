@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { cloudEnabled, projectRef, supabase } from './local/cloud';
+import { cloudEnabled, friendlyDb, projectRef, supabase } from './local/cloud';
 
 // Indicador del técnico: ¿la app está conectada a la base de datos (Supabase) o trabaja solo en este dispositivo?
 type State = 'checking' | 'local' | 'ok' | 'tables' | 'down';
@@ -32,7 +32,7 @@ export function DbStatus() {
         setDetail(error.code ?? '');
       } else {
         setState('down');
-        setDetail(error.message);
+        setDetail(friendlyDb(error));
       }
     } catch (e) {
       setState('down');
