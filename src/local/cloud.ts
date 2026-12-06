@@ -207,3 +207,42 @@ export function stopAllSync() {
   });
   subs.clear();
 }
+
+// ── Código de avisos de este celular (para las notificaciones con la app cerrada) ──
+const ALERT_KEY = 'soporte-alert-token';
+const rnd = () => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2)).replace(/-/g, '');
+
+/** Crea (una vez por celular) y registra el código de avisos del usuario con sesión. Devuelve null si no se pudo. */
+export async function registerAlertDevice(userId: string): Promise<string | null> {
+  if (!cloudEnabled) return null;
+  let token = '';
+  try {
+    token = localStorage.getItem(ALERT_KEY) ?? '';
+  } catch {
+    /* sin almacenamiento */
+  }
+  if (token.length < 32) token = rnd() + rnd();
+  const { error } = await supabase.from('alert_devices').upsert({ token, user_id: userId }, { onConflict: 'token' });
+  if (error) {
+    console.warn('No se pudo registrar el celular para avisos:', error.message);
+    return null;
+  }
+  try {
+    localStorage.setItem(ALERT_KEY, token);
+  } catch {
+    /* sin almacenamiento */
+  }
+  return token;
+}
+
+/** Borra el código de este celular (al cerrar sesión) para que deje de recibir avisos de ese usuario. */
+export async function unregisterAlertDevice(): Promise<void> {
+  if (!cloudEnabled) return;
+  try {
+    const token = localStorage.getItem(ALERT_KEY);
+    if (token) await supabase.from('alert_devices').delete().eq('token', token);
+    localStorage.removeItem(ALERT_KEY);
+  } catch {
+    /* ya no había sesión */
+  }
+}

@@ -94,3 +94,41 @@ on conflict (id) do nothing;
 drop policy if exists archivos_rw on storage.objects;
 create policy archivos_rw on storage.objects for all to authenticated
   using (bucket_id = 'archivos') with check (bucket_id = 'archivos');
+
+-- ── Avisos con la app CERRADA (Android) ─────────────────────────────────────
+-- Cada celular guarda un código aleatorio propio (alert_devices). El APK, cada ~15 min, llama a alerts_since con ese código
+-- y recibe solo lo nuevo que ese usuario puede ver. El código se borra al cerrar sesión.
+create table if not exists public.alert_devices (
+  token       text primary key,
+  user_id     uuid not null references auth.users(id) on delete cascade,
+  created_at  timestamptz not null default now()
+);
+alter table public.alert_devices enable row level security;
+drop policy if exists alert_devices_own on public.alert_devices;
+create policy alert_devices_own on public.alert_devices for all to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+create or replace function public.alerts_since(p_token text, p_since text)
+returns table (rmodel text, rid text, rdata jsonb)
+language plpgsql stable security definer set search_path = public as $$
+declare
+  uid  uuid;
+  tech boolean;
+begin
+  select d.user_id into uid from public.alert_devices d where d.token = p_token;
+  if uid is null then return; end if;
+  select exists (select 1 from public.profiles p where p.id = uid and 'Tecnicos' = any(p.groups) and p.enabled) into tech;
+  if tech then
+    return query
+      select r.model, r.id, r.data from public.rows r
+      where r.model in ('Ticket','Comment','QuoteResponse') and r.data->>'createdAt' > p_since
+      order by r.data->>'createdAt' limit 100;
+  else
+    return query
+      select r.model, r.id, r.data from public.rows r
+      where r.ticket_owner = uid::text and r.model in ('Notice','Comment','Quote') and r.data->>'createdAt' > p_since
+      order by r.data->>'createdAt' limit 100;
+  end if;
+end $$;
+revoke all on function public.alerts_since(text, text) from public;
+grant execute on function public.alerts_since(text, text) to anon, authenticated;

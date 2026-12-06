@@ -1,11 +1,12 @@
 // Notificaciones del sistema en la app de Android. La API del navegador (Notification) no existe dentro de la app,
 // por eso los avisos pasan por el componente nativo "AppUpdate" (ver native/android/AppUpdatePlugin.java).
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { cfg, cloudEnabled, registerAlertDevice } from './local/cloud';
 import { currentUser, onSessionChange } from './local/auth';
 
 type Bridge = {
   notify(o: { title: string; body: string; id?: number }): Promise<void>;
-  setSession(o: { apiKey: string; projectId: string; refreshToken: string; uid: string; tech: boolean }): Promise<void>;
+  setSession(o: { url: string; apiKey: string; token: string; uid: string; tech: boolean }): Promise<void>;
   clearSession(): Promise<void>;
   touch(): Promise<void>;
 };
@@ -43,8 +44,13 @@ export function startNativeBridge() {
     try {
       const u = currentUser();
       if (!u) return void b.clearSession().catch(() => undefined);
-      // Los avisos con la app CERRADA dependían de la versión con Firebase; con Supabase no están disponibles (solo con la app abierta).
-      void b.clearSession().catch(() => undefined);
+      if (!cloudEnabled) return void b.clearSession().catch(() => undefined); // modo local: los datos solo existen en este teléfono
+      // Código propio de este celular: el componente nativo lo usa para consultar lo nuevo con la app cerrada.
+      void registerAlertDevice(u.sub).then((token) => {
+        if (!token) return;
+        const tech = !!currentUser()?.groups.includes('Tecnicos');
+        return b.setSession({ url: cfg.url, apiKey: cfg.anonKey, token, uid: u.sub, tech });
+      }).catch(() => undefined);
     } catch {
       /* sin sesión */
     }

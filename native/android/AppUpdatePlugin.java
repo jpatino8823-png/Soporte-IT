@@ -125,18 +125,19 @@ public class AppUpdatePlugin extends Plugin {
         }
     }
 
-    /** Guarda la sesión de la nube (ya no se usa con Supabase) para poder avisar con la app cerrada. */
+    /** Guarda el código de avisos de este celular (Supabase) para poder avisar con la app cerrada. */
     @PluginMethod
     public void setSession(PluginCall call) {
-        android.content.SharedPreferences.Editor e = getContext().getSharedPreferences(UpdateCheckService.PREFS, Context.MODE_PRIVATE).edit();
-        e.putString("fbKey", call.getString("apiKey", ""));
-        e.putString("fbProject", call.getString("projectId", ""));
-        e.putString("fbRefresh", call.getString("refreshToken", ""));
-        String uid = call.getString("uid", "");
         android.content.SharedPreferences sp = getContext().getSharedPreferences(UpdateCheckService.PREFS, Context.MODE_PRIVATE);
-        if (!uid.equals(sp.getString("fbUid", ""))) e.putString("alertsSince", ""); // otro usuario: se empieza de cero
-        e.putString("fbUid", uid);
-        e.putBoolean("fbTech", Boolean.TRUE.equals(call.getBoolean("tech", false)));
+        android.content.SharedPreferences.Editor e = sp.edit();
+        e.remove("fbKey").remove("fbProject").remove("fbRefresh").remove("fbUid").remove("fbTech"); // restos de la versión con Firebase
+        e.putString("sbUrl", call.getString("url", ""));
+        e.putString("sbKey", call.getString("apiKey", ""));
+        e.putString("sbToken", call.getString("token", ""));
+        String uid = call.getString("uid", "");
+        if (!uid.equals(sp.getString("sbUid", ""))) e.putString("alertsSince", ""); // otro usuario: se empieza de cero
+        e.putString("sbUid", uid);
+        e.putBoolean("sbTech", Boolean.TRUE.equals(call.getBoolean("tech", false)));
         e.apply();
         call.resolve();
     }
@@ -144,7 +145,9 @@ public class AppUpdatePlugin extends Plugin {
     @PluginMethod
     public void clearSession(PluginCall call) {
         getContext().getSharedPreferences(UpdateCheckService.PREFS, Context.MODE_PRIVATE).edit()
-            .remove("fbKey").remove("fbProject").remove("fbRefresh").remove("fbUid").remove("fbTech").remove("alertsSince").remove("alertsSeen").apply();
+            .remove("sbUrl").remove("sbKey").remove("sbToken").remove("sbUid").remove("sbTech")
+            .remove("fbKey").remove("fbProject").remove("fbRefresh").remove("fbUid").remove("fbTech")
+            .remove("alertsSince").remove("alertsSeen").apply();
         call.resolve();
     }
 

@@ -20,9 +20,10 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Avisos con la app cerrada. Cada ~15 min (UpdateCheckService) consulta Firestore con la sesión del usuario y muestra
- * una notificación por cada solicitud, mensaje, cotización o aviso nuevo. Las reglas de Firestore siguen mandando:
- * el técnico ve todo; el cliente solo lo suyo.
+ * Avisos con la app cerrada. Cada ~15 min (UpdateCheckService) consulta Supabase y muestra una notificación por cada
+ * solicitud, mensaje, cotización o aviso nuevo. No usa la sesión de la app: usa un código propio de este celular
+ * (tabla alert_devices) con la función alerts_since de supabase/schema.sql, que devuelve solo lo que ese usuario puede ver
+ * (el técnico, todo; el cliente, lo suyo). Así no se compite con la renovación de sesión de la app.
  */
 final class BackgroundAlerts {
     private BackgroundAlerts() {}
@@ -33,18 +34,17 @@ final class BackgroundAlerts {
         return f.format(new Date(System.currentTimeMillis() + offsetMs));
     }
 
-    private static String http(String url, String method, String body, String contentType, String bearer) throws Exception {
+    private static String post(String url, String body, String apiKey) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(15000);
         c.setReadTimeout(20000);
-        c.setRequestMethod(method);
-        if (bearer != null) c.setRequestProperty("Authorization", "Bearer " + bearer);
-        if (body != null) {
-            c.setDoOutput(true);
-            c.setRequestProperty("Content-Type", contentType);
-            try (OutputStream os = c.getOutputStream()) {
-                os.write(body.getBytes("UTF-8"));
-            }
+        c.setRequestMethod("POST");
+        c.setRequestProperty("apikey", apiKey);
+        if (apiKey.startsWith("eyJ")) c.setRequestProperty("Authorization", "Bearer " + apiKey); // claves nuevas (sb_publishable_) no son JWT
+        c.setRequestProperty("Content-Type", "application/json");
+        c.setDoOutput(true);
+        try (OutputStream os = c.getOutputStream()) {
+            os.write(body.getBytes("UTF-8"));
         }
         if (c.getResponseCode() != 200) return null;
         StringBuilder sb = new StringBuilder();
@@ -55,40 +55,13 @@ final class BackgroundAlerts {
         return sb.toString();
     }
 
-    private static String str(JSONObject fields, String k) {
-        JSONObject v = fields.optJSONObject(k);
-        return v == null ? "" : v.optString("stringValue", "");
-    }
-
-    private static boolean bool(JSONObject fields, String k) {
-        JSONObject v = fields.optJSONObject(k);
-        return v != null && v.optBoolean("booleanValue", false);
-    }
-
-    private static JSONArray query(String project, String token, String collection, String field, String op, String value) throws Exception {
-        JSONObject filter = new JSONObject();
-        JSONObject ff = new JSONObject();
-        ff.put("field", new JSONObject().put("fieldPath", field));
-        ff.put("op", op);
-        ff.put("value", new JSONObject().put("stringValue", value));
-        filter.put("fieldFilter", ff);
-        JSONObject sq = new JSONObject();
-        sq.put("from", new JSONArray().put(new JSONObject().put("collectionId", collection)));
-        sq.put("where", filter);
-        sq.put("limit", 100);
-        String res = http("https://firestore.googleapis.com/v1/projects/" + project + "/databases/(default)/documents:runQuery", "POST",
-            new JSONObject().put("structuredQuery", sq).toString(), "application/json", token);
-        return res == null ? new JSONArray() : new JSONArray(res);
-    }
-
     static void poll(Context ctx) throws Exception {
         SharedPreferences sp = ctx.getSharedPreferences(UpdateCheckService.PREFS, Context.MODE_PRIVATE);
-        String key = sp.getString("fbKey", "");
-        String project = sp.getString("fbProject", "");
-        String refresh = sp.getString("fbRefresh", "");
-        String uid = sp.getString("fbUid", "");
-        boolean tech = sp.getBoolean("fbTech", false);
-        if (key.isEmpty() || project.isEmpty() || refresh.isEmpty() || uid.isEmpty()) return;
+        String url = sp.getString("sbUrl", "");
+        String key = sp.getString("sbKey", "");
+        String token = sp.getString("sbToken", "");
+        boolean tech = sp.getBoolean("sbTech", false);
+        if (url.isEmpty() || key.isEmpty() || token.isEmpty()) return;
 
         String since = sp.getString("alertsSince", "");
         String started = isoNow(0);
@@ -98,68 +71,35 @@ final class BackgroundAlerts {
         }
         String lookback = isoNowFrom(since, -90000L); // margen por diferencias de reloj entre teléfonos
 
-        String tok = http("https://securetoken.googleapis.com/v1/token?key=" + URLEncoder.encode(key, "UTF-8"), "POST",
-            "grant_type=refresh_token&refresh_token=" + URLEncoder.encode(refresh, "UTF-8"), "application/x-www-form-urlencoded", null);
-        if (tok == null) return;
-        JSONObject tj = new JSONObject(tok);
-        String idToken = tj.optString("id_token", "");
-        if (idToken.isEmpty()) return;
-        String newRefresh = tj.optString("refresh_token", "");
-        if (!newRefresh.isEmpty() && !newRefresh.equals(refresh)) sp.edit().putString("fbRefresh", newRefresh).apply();
+        String res = post(url + "/rest/v1/rpc/alerts_since", new JSONObject().put("p_token", token).put("p_since", lookback).toString(), key);
+        if (res == null) return;
+        JSONArray rows = new JSONArray(res);
 
         Set<String> seen = new HashSet<>(sp.getStringSet("alertsSeen", new HashSet<String>()));
         List<String[]> out = new ArrayList<>(); // {id, título, texto}
 
-        if (tech) {
-            JSONArray tk = query(project, idToken, "Ticket", "createdAt", "GREATER_THAN", lookback);
-            for (int i = 0; i < tk.length(); i++) {
-                JSONObject d = tk.getJSONObject(i).optJSONObject("document");
-                if (d == null) continue;
-                JSONObject f = d.optJSONObject("fields");
-                if (f == null) continue;
-                out.add(new String[] { "T" + d.optString("name"), "Nueva solicitud", str(f, "clientName") + ": " + str(f, "title") });
-            }
-            JSONArray cm = query(project, idToken, "Comment", "createdAt", "GREATER_THAN", lookback);
-            for (int i = 0; i < cm.length(); i++) {
-                JSONObject d = cm.getJSONObject(i).optJSONObject("document");
-                if (d == null) continue;
-                JSONObject f = d.optJSONObject("fields");
-                if (f == null || !"CLIENTE".equals(str(f, "authorRole"))) continue;
-                out.add(new String[] { "C" + d.optString("name"), "Mensaje de " + str(f, "authorName"), str(f, "message") });
-            }
-            JSONArray qr = query(project, idToken, "QuoteResponse", "createdAt", "GREATER_THAN", lookback);
-            for (int i = 0; i < qr.length(); i++) {
-                JSONObject d = qr.getJSONObject(i).optJSONObject("document");
-                if (d == null) continue;
-                JSONObject f = d.optJSONObject("fields");
-                if (f == null) continue;
-                boolean ok = "ACEPTADA".equals(str(f, "decision"));
-                out.add(new String[] { "Q" + d.optString("name"), ok ? "Cotización aceptada" : "Cotización rechazada", ok ? "El cliente aceptó la cotización." : "El cliente la rechazó." });
-            }
-        } else {
-            JSONArray nt = query(project, idToken, "Notice", "ticketOwner", "EQUAL", uid);
-            for (int i = 0; i < nt.length(); i++) {
-                JSONObject d = nt.getJSONObject(i).optJSONObject("document");
-                if (d == null) continue;
-                JSONObject f = d.optJSONObject("fields");
-                if (f == null || bool(f, "read") || str(f, "createdAt").compareTo(lookback) <= 0) continue;
-                out.add(new String[] { "N" + d.optString("name"), str(f, "title"), str(f, "message") });
-            }
-            JSONArray cm = query(project, idToken, "Comment", "ticketOwner", "EQUAL", uid);
-            for (int i = 0; i < cm.length(); i++) {
-                JSONObject d = cm.getJSONObject(i).optJSONObject("document");
-                if (d == null) continue;
-                JSONObject f = d.optJSONObject("fields");
-                if (f == null || "CLIENTE".equals(str(f, "authorRole")) || str(f, "createdAt").compareTo(lookback) <= 0) continue;
-                out.add(new String[] { "C" + d.optString("name"), "Mensaje del técnico", str(f, "message") });
-            }
-            JSONArray qt = query(project, idToken, "Quote", "ticketOwner", "EQUAL", uid);
-            for (int i = 0; i < qt.length(); i++) {
-                JSONObject d = qt.getJSONObject(i).optJSONObject("document");
-                if (d == null) continue;
-                JSONObject f = d.optJSONObject("fields");
-                if (f == null || str(f, "createdAt").compareTo(lookback) <= 0) continue;
-                out.add(new String[] { "U" + d.optString("name"), "Nueva cotización", "Tienes una cotización para revisar" + (str(f, "number").isEmpty() ? "." : ": " + str(f, "number")) });
+        for (int i = 0; i < rows.length(); i++) {
+            JSONObject r = rows.getJSONObject(i);
+            String model = r.optString("rmodel");
+            String id = r.optString("rid");
+            JSONObject f = r.optJSONObject("rdata");
+            if (f == null) continue;
+            String uid = model + ":" + id;
+            if ("Ticket".equals(model)) {
+                out.add(new String[] { "T" + uid, "Nueva solicitud", f.optString("clientName") + ": " + f.optString("title") });
+            } else if ("Comment".equals(model)) {
+                boolean fromClient = "CLIENTE".equals(f.optString("authorRole"));
+                if (tech && fromClient) out.add(new String[] { "C" + uid, "Mensaje de " + f.optString("authorName"), f.optString("message") });
+                else if (!tech && !fromClient) out.add(new String[] { "C" + uid, "Mensaje del técnico", f.optString("message") });
+            } else if ("QuoteResponse".equals(model)) {
+                boolean ok = "ACEPTADA".equals(f.optString("decision"));
+                out.add(new String[] { "Q" + uid, ok ? "Cotización aceptada" : "Cotización rechazada", ok ? "El cliente aceptó la cotización." : "El cliente la rechazó." });
+            } else if ("Notice".equals(model)) {
+                if (f.optBoolean("read", false)) continue;
+                out.add(new String[] { "N" + uid, f.optString("title"), f.optString("message") });
+            } else if ("Quote".equals(model)) {
+                String num = f.optString("number");
+                out.add(new String[] { "U" + uid, "Nueva cotización", "Tienes una cotización para revisar" + (num.isEmpty() ? "." : ": " + num) });
             }
         }
 

@@ -6,7 +6,7 @@
  */
 import { kvGet, kvSet } from './db';
 import { Hub } from './utils';
-import { cloudEnabled, friendlyDb, supabase } from './cloud';
+import { cloudEnabled, friendlyDb, supabase, unregisterAlertDevice } from './cloud';
 
 export type LocalUser = { sub: string; email: string; name: string; groups: string[]; createdAt: string; salt: string; hash: string; enabled: boolean };
 
@@ -183,6 +183,7 @@ export async function localSignIn(email: string, password: string, tech: boolean
 
 export async function signOut(): Promise<void> {
   if (cloudEnabled) {
+    await unregisterAlertDevice(); // con la sesión aún abierta
     cloudUser = null;
     try {
       await supabase.auth.signOut();

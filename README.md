@@ -99,7 +99,11 @@ Límites a conocer: un archivo no puede pasar de 50 MB (instaladores grandes de 
 7. Si el celular tenía datos en modo local, no se suben solos: usa **Respaldo en Drive** antes de actualizar y
    **Restaurar** después de conectar.
 
-> Las notificaciones con la app **cerrada** (versión anterior con Firebase) ya no funcionan; con la app abierta siguen igual.
+> **Notificaciones con la app cerrada (APK):** funcionan con el mismo `supabase/schema.sql` (tabla `alert_devices` y función
+> `alerts_since`; si ya lo habías ejecutado, vuelve a ejecutarlo: es seguro). Cada ~15 minutos el teléfono revisa lo nuevo y avisa.
+> Necesita haber iniciado sesión una vez, internet y el permiso de notificaciones de Android; en algunos celulares (Xiaomi,
+> Huawei, Samsung…) hay que quitar el ahorro de batería a la app (Ajustes → Apps → Soporte IT → Batería → Sin restricciones).
+> El aviso no es instantáneo (Android no deja revisar más seguido sin notificaciones push de Google).
 
 ## D. Google AI Studio (opcional)
 
