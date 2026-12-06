@@ -1,13 +1,17 @@
 /**
- * Archivos (fotos, programas, XML). Con Firebase: Cloud Storage. Sin Firebase: Blobs en IndexedDB.
+ * Archivos (fotos, programas, XML). Con Supabase: Storage (bucket «archivos»). Sin Supabase: Blobs en IndexedDB.
  * Imita aws-amplify/storage (uploadData, getUrl, list, remove).
  */
-import { deleteObject, getDownloadURL, getMetadata, listAll, ref, uploadBytesResumable, type StorageReference } from 'firebase/storage';
 import { delFile, getFile, listFiles, putFile } from './db';
-import { cloudEnabled, fbStorage } from './cloud';
+import { BUCKET, cloudEnabled, supabase } from './cloud';
 
 type Progress = { transferredBytes: number; totalBytes?: number };
 type UploadArgs = { path: string; data: Blob | string | ArrayBuffer | File; options?: { contentType?: string; onProgress?: (p: Progress) => void } };
+
+// Supabase no acepta cualquier carácter en el nombre del archivo (tildes, espacios, corchetes…): se convierten de forma
+// reversible-estable (aplicarlo dos veces da lo mismo), así getUrl/remove/list siguen encontrando el archivo.
+const keyOf = (p: string) => p.replace(/^\/+/, '').replace(/[^A-Za-z0-9._\/-]/g, (c) => `_${c.charCodeAt(0).toString(16)}_`);
+const bucket = () => supabase.storage.from(BUCKET);
 
 const toBlob = (args: UploadArgs) => {
   const d = args.data;
@@ -17,16 +21,15 @@ const toBlob = (args: UploadArgs) => {
 export function uploadData(args: UploadArgs) {
   if (cloudEnabled) {
     const blob = toBlob(args);
-    const task = uploadBytesResumable(ref(fbStorage, args.path), blob, { contentType: args.options?.contentType ?? (blob.type || undefined) });
-    const result = new Promise<{ path: string }>((resolve, reject) => {
-      task.on(
-        'state_changed',
-        (s) => args.options?.onProgress?.({ transferredBytes: s.bytesTransferred, totalBytes: s.totalBytes }),
-        (err) => reject(err.code === 'storage/canceled' ? Object.assign(new Error('Subida cancelada'), { name: 'CanceledError' }) : err),
-        () => resolve({ path: args.path }),
-      );
-    });
-    return { result, cancel: () => void task.cancel(), pause: () => void task.pause(), resume: () => void task.resume(), state: 'IN_PROGRESS' };
+    let cancelled = false;
+    const result = (async () => {
+      if (cancelled) throw Object.assign(new Error('Subida cancelada'), { name: 'CanceledError' });
+      const { error } = await bucket().upload(keyOf(args.path), blob, { contentType: args.options?.contentType ?? (blob.type || undefined), upsert: true });
+      if (error) throw new Error(/row-level security|not authorized|unauthorized/i.test(error.message) ? 'Sin permiso para subir archivos: inicia sesión y revisa supabase/schema.sql.' : error.message);
+      args.options?.onProgress?.({ transferredBytes: blob.size, totalBytes: blob.size }); // Supabase no informa el avance: solo al terminar
+      return { path: args.path };
+    })();
+    return { result, cancel: () => { cancelled = true; }, pause() {}, resume() {}, state: 'IN_PROGRESS' };
   }
 
   let cancelled = false;
@@ -43,7 +46,12 @@ export function uploadData(args: UploadArgs) {
 const urls = new Map<string, string>();
 export async function getUrl(args: { path: string; options?: { expiresIn?: number } }) {
   const expiresAt = new Date(Date.now() + (args.options?.expiresIn ?? 3600) * 1000);
-  if (cloudEnabled) return { url: new URL(await getDownloadURL(ref(fbStorage, args.path))), expiresAt };
+  if (cloudEnabled) {
+    const secs = Math.max(60, Math.round(args.options?.expiresIn ?? 3600));
+    const { data, error } = await bucket().createSignedUrl(keyOf(args.path), secs);
+    if (error || !data?.signedUrl) throw new Error('No se encontró el archivo.');
+    return { url: new URL(data.signedUrl), expiresAt };
+  }
   const f = getFile(args.path);
   if (!f) throw new Error('No se encontró el archivo.');
   let u = urls.get(args.path);
@@ -54,22 +62,25 @@ export async function getUrl(args: { path: string; options?: { expiresIn?: numbe
   return { url: new URL(u), expiresAt };
 }
 
-async function walk(r: StorageReference, out: StorageReference[]) {
-  const l = await listAll(r);
-  out.push(...l.items);
-  for (const p of l.prefixes) await walk(p, out);
+type Found = { path: string; size: number; lastModified: Date };
+async function walk(prefix: string, out: Found[]) {
+  for (let offset = 0; ; offset += 100) {
+    const { data, error } = await bucket().list(prefix, { limit: 100, offset });
+    if (error) throw new Error(error.message);
+    if (!data?.length) break;
+    for (const it of data) {
+      const full = prefix ? `${prefix}/${it.name}` : it.name;
+      if (it.id === null) await walk(full, out); // carpeta
+      else out.push({ path: full, size: Number((it.metadata as { size?: number } | null)?.size ?? 0), lastModified: new Date(it.updated_at ?? it.created_at ?? Date.now()) });
+    }
+    if (data.length < 100) break;
+  }
 }
 
 export async function list(args: { path: string; options?: { listAll?: boolean } }) {
   if (cloudEnabled) {
-    const refs: StorageReference[] = [];
-    await walk(ref(fbStorage, args.path.replace(/\/+$/, '')), refs);
-    const items = await Promise.all(
-      refs.map(async (r) => {
-        const m = await getMetadata(r);
-        return { path: r.fullPath, size: m.size, lastModified: new Date(m.updated) };
-      }),
-    );
+    const items: Found[] = [];
+    await walk(keyOf(args.path).replace(/\/+$/, ''), items);
     return { items, nextToken: undefined as string | undefined };
   }
   return { items: listFiles(args.path), nextToken: undefined as string | undefined };
@@ -77,7 +88,8 @@ export async function list(args: { path: string; options?: { listAll?: boolean }
 
 export async function remove(args: { path: string }) {
   if (cloudEnabled) {
-    await deleteObject(ref(fbStorage, args.path));
+    const { error } = await bucket().remove([keyOf(args.path)]);
+    if (error) throw new Error(error.message);
     return { path: args.path };
   }
   const u = urls.get(args.path);

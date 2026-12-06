@@ -5,8 +5,7 @@
  */
 import { getRows, setRows, type Row } from './db';
 import { currentUser, adminListUsers, adminUpdateUser, onSessionChange } from './auth';
-import { cloudEnabled, ensureSync, fs, OWNER_FIELD, PUBLIC_READ, SIGNED_IN_READ, setSyncHandler, stopAllSync, TICKET_OWNER } from './cloud';
-import { deleteDoc, doc, setDoc } from 'firebase/firestore';
+import { cloudDelete, cloudEnabled, cloudUpsert, ensureSync, OWNER_FIELD, PUBLIC_READ, SIGNED_IN_READ, setSyncHandler, stopAllSync, TICKET_OWNER } from './cloud';
 
 type Opts = { filter?: any; limit?: number; nextToken?: string | null; authMode?: string; selectionSet?: string[] };
 
@@ -67,7 +66,7 @@ onSessionChange(() => {
   if (cloudEnabled) stopAllSync();
   sessionTick.forEach((l) => l());
 });
-// Cambios que llegan de Firestore (de este u otros dispositivos).
+// Cambios que llegan de la base de datos (de este u otros dispositivos).
 if (cloudEnabled) {
   setSyncHandler((model, events) => {
     events.forEach((e) => emitChange({ model, kind: e.kind, row: e.row }));
@@ -109,7 +108,7 @@ function modelApi(model: string) {
       if (OWNER_FIELD.has(model) && !row.owner && u) row.owner = u.sub;
       if (cloudEnabled) {
         try {
-          await setDoc(doc(fs, model, row.id), sanitize(row));
+          await cloudUpsert(model, sanitize(row));
         } catch (e) {
           return fail(e instanceof Error ? e.message : 'No se pudo guardar.');
         }
@@ -130,7 +129,7 @@ function modelApi(model: string) {
       row.updatedAt = nowIso();
       if (cloudEnabled) {
         try {
-          await setDoc(doc(fs, model, row.id), sanitize(row), { merge: true });
+          await cloudUpsert(model, sanitize(row));
         } catch (e) {
           return fail(e instanceof Error ? e.message : 'No se pudo guardar.');
         }
@@ -145,7 +144,7 @@ function modelApi(model: string) {
       if (!cur) return fail('No se encontró el registro.');
       if (cloudEnabled) {
         try {
-          await deleteDoc(doc(fs, model, input.id));
+          await cloudDelete(model, input.id);
         } catch (e) {
           return fail(e instanceof Error ? e.message : 'No se pudo borrar.');
         }
@@ -208,7 +207,7 @@ export function onDataChange(fn: () => void): () => void {
 
 /**
  * Restaura filas de un respaldo conservando sus ids y fechas originales.
- * Con Firebase las escribe en Firestore (mezcla con lo existente); sin Firebase, las mezcla en el almacén local.
+ * Con la nube las escribe en Supabase (mezcla con lo existente); sin la nube, las mezcla en el almacén local.
  * Devuelve cuántas se escribieron y cuántas fallaron (por ejemplo, por reglas de seguridad).
  */
 export async function restoreRows(model: string, rows: Row[]): Promise<{ ok: number; failed: number }> {
@@ -218,7 +217,7 @@ export async function restoreRows(model: string, rows: Row[]): Promise<{ ok: num
     for (const r of rows) {
       if (!r || typeof r.id !== 'string' || !r.id) { failed++; continue; }
       try {
-        await setDoc(doc(fs, model, r.id), sanitize(r), { merge: true });
+        await cloudUpsert(model, sanitize({ ...(getRows(model).find((x) => x.id === r.id) ?? {}), ...r }) as Row);
         ok++;
       } catch {
         failed++;

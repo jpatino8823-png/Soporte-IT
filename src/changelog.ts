@@ -8,6 +8,17 @@ export type ChangeEntry = {
 
 export const CHANGELOG: ChangeEntry[] = [
   {
+    version: '1.171',
+    date: '2026-12-06',
+    title: 'Base de datos gratuita con Supabase, indicador de conexión y tarjeta digital en imagen/PDF',
+    changes: [
+      'La nube pasa de Firebase a Supabase (plan gratuito, sin tarjeta): cuentas, base de datos PostgreSQL, archivos y cambios en vivo. Guía en el README, sección C, y script `supabase/schema.sql`.',
+      'Nueva insignia «Base de datos» en la barra del técnico: dice si la app está conectada, si faltan las tablas o si está en modo local.',
+      'Tarjeta digital: descargar como imagen (PNG), descargar como PDF e imprimir (en el APK abre el menú de compartir con el PDF).',
+      'Aviso: las notificaciones con la app cerrada dejan de funcionar (dependían de Firebase); con la app abierta siguen igual.',
+    ],
+  },
+  {
     version: '1.170',
     date: '2026-11-29',
     title: 'Respaldo de la base de datos en Google Drive y corrección de la compilación del APK',

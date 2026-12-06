@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { doc, getDocFromServer } from 'firebase/firestore';
-import { cloudEnabled, cfg, fs } from './local/cloud';
-import { currentUser } from './local/auth';
+import { cloudEnabled, projectRef, supabase } from './local/cloud';
 
-// Indicador del técnico: ¿la app está conectada a la base de datos (Firebase) o trabaja solo en este dispositivo?
-type State = 'checking' | 'local' | 'ok' | 'rules' | 'down';
+// Indicador del técnico: ¿la app está conectada a la base de datos (Supabase) o trabaja solo en este dispositivo?
+type State = 'checking' | 'local' | 'ok' | 'tables' | 'down';
 
-const timeout = <T,>(p: Promise<T>, ms: number) =>
+const timeout = <T,>(p: PromiseLike<T>, ms: number) =>
   new Promise<T>((res, rej) => {
     const t = window.setTimeout(() => rej(new Error('timeout')), ms);
     p.then(
@@ -24,19 +22,21 @@ export function DbStatus() {
     if (!cloudEnabled) return setState('local');
     setState('checking');
     try {
-      const uid = currentUser()?.sub ?? '_ping_';
-      await timeout(getDocFromServer(doc(fs, 'users', uid)), 8000); // lee directo del servidor, no de la caché
-      setState('ok');
-      setDetail('');
-    } catch (e) {
-      const code = (e as { code?: string }).code ?? '';
-      if (code === 'permission-denied') {
-        setState('rules'); // llegó al servidor, pero las reglas no lo dejan leer
-        setDetail(code);
+      // Consulta real a la tabla de datos (TechProfile es de lectura pública): comprueba internet, clave y tablas.
+      const { error } = await timeout(supabase.from('rows').select('id').eq('model', 'TechProfile').limit(1), 8000);
+      if (!error) {
+        setState('ok');
+        setDetail('');
+      } else if (error.code === 'PGRST205' || error.code === '42P01' || /could not find the table|does not exist/i.test(error.message)) {
+        setState('tables');
+        setDetail(error.code ?? '');
       } else {
         setState('down');
-        setDetail(code || (e as Error).message);
+        setDetail(error.message);
       }
+    } catch (e) {
+      setState('down');
+      setDetail((e as Error).message);
     }
   }, []);
 
@@ -50,7 +50,7 @@ export function DbStatus() {
     checking: { cls: 'sync', icon: '🔄', text: 'Base de datos: comprobando…' },
     local: { cls: 'warn', icon: '💾', text: 'Base de datos: SIN conectar (modo local)' },
     ok: { cls: 'on', icon: '☁️', text: 'Base de datos: conectada' },
-    rules: { cls: 'warn', icon: '⚠️', text: 'Base de datos: sin permiso' },
+    tables: { cls: 'warn', icon: '⚠️', text: 'Base de datos: faltan tablas' },
     down: { cls: 'off', icon: '🔴', text: 'Base de datos: sin respuesta' },
   }[state];
 
@@ -64,24 +64,24 @@ export function DbStatus() {
           <strong>{chip.text}</strong>
           {state === 'local' && (
             <p>
-              Los datos se guardan solo en este dispositivo y no se comparten con otros celulares. Para conectarla: completa
-              <code> src/firebaseConfig.ts</code> con los datos de tu proyecto de Firebase (README, sección C) y vuelve a compilar.
+              Los datos se guardan solo en este dispositivo y no se comparten con otros celulares. Para conectarla: pega la URL y la clave «anon» de tu
+              proyecto de Supabase en <code>src/supabaseConfig.ts</code> (README, sección C) y vuelve a compilar.
             </p>
           )}
           {state === 'ok' && (
             <p>
-              Conectada a Firebase (proyecto <code>{cfg.projectId}</code>). Los cambios se sincronizan entre dispositivos.
+              Conectada a Supabase (proyecto <code>{projectRef}</code>). Los cambios se sincronizan entre dispositivos.
             </p>
           )}
-          {state === 'rules' && (
+          {state === 'tables' && (
             <p>
-              El servidor responde pero las reglas de Firestore no te dejan leer. Publica <code>firebase/firestore.rules</code> y revisa que tu usuario esté
-              en el grupo Tecnicos.
+              Supabase responde, pero faltan las tablas. Ejecuta <code>supabase/schema.sql</code> en el SQL Editor de tu proyecto.
             </p>
           )}
           {state === 'down' && (
             <p>
-              No se pudo contactar a Firebase (proyecto <code>{cfg.projectId}</code>). Revisa internet, que Firestore esté creado en la consola
+              No se pudo contactar a Supabase (proyecto <code>{projectRef}</code>). Revisa internet, que la URL y la clave sean correctas y que el proyecto
+              no esté pausado (los gratuitos se pausan tras 1 semana sin uso: actívalo desde el panel)
               {detail ? ` · ${detail}` : ''}.
             </p>
           )}

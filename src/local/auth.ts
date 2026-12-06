@@ -1,14 +1,12 @@
 /**
  * Sesión y cuentas.
- *  - Con Firebase configurado: Firebase Authentication (correo + contraseña) y un perfil en Firestore `users/{uid}`
+ *  - Con Supabase configurado: Supabase Auth (correo + contraseña) y un perfil en la tabla `profiles`
  *    con el grupo "Tecnicos". Quien entra por el acceso de técnico se agrega a sí mismo a ese grupo.
- *  - Sin Firebase: cuentas locales en este navegador.
+ *  - Sin Supabase: cuentas locales en este navegador.
  */
 import { kvGet, kvSet } from './db';
 import { Hub } from './utils';
-import { cloudEnabled, fbAuth, fs } from './cloud';
-import { createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut as fbSignOut, onAuthStateChanged } from 'firebase/auth';
-import { collection, doc, getDocs, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+import { cloudEnabled, friendlyDb, supabase } from './cloud';
 
 export type LocalUser = { sub: string; email: string; name: string; groups: string[]; createdAt: string; salt: string; hash: string; enabled: boolean };
 
@@ -44,59 +42,56 @@ const profileOf = (uid: string, email: string, d: Record<string, any> | undefine
   email: d?.email ?? email,
   name: d?.name ?? '',
   groups: Array.isArray(d?.groups) ? d!.groups : [],
-  createdAt: d?.createdAt ?? new Date().toISOString(),
+  createdAt: d?.created_at ?? new Date().toISOString(),
   salt: '',
   hash: '',
   enabled: d?.enabled !== false,
 });
 
 async function loadProfile(uid: string, email: string, tech: boolean): Promise<LocalUser> {
-  const ref = doc(fs, 'users', uid);
-  const snap = await getDoc(ref);
+  const { data, error } = await supabase.from('profiles').select('*').eq('id', uid).maybeSingle();
+  if (error) throw error;
   let u: LocalUser;
-  if (snap.exists()) {
-    u = profileOf(uid, email, snap.data());
+  if (data) {
+    u = profileOf(uid, email, data);
     if (tech && !u.groups.includes('Tecnicos')) {
       u.groups = [...u.groups, 'Tecnicos'];
-      await updateDoc(ref, { groups: u.groups });
+      const r = await supabase.from('profiles').update({ groups: u.groups }).eq('id', uid);
+      if (r.error) throw r.error;
     }
   } else {
     u = profileOf(uid, email, { email, groups: tech ? ['Tecnicos'] : [], enabled: true });
-    await setDoc(ref, { email: u.email, name: u.name, groups: u.groups, createdAt: u.createdAt, enabled: true });
+    const r = await supabase.from('profiles').insert({ id: uid, email: u.email, name: u.name, groups: u.groups, enabled: true });
+    if (r.error) throw r.error;
   }
   return u;
 }
 
 function friendly(e: unknown): Error {
-  const code = (e as { code?: string })?.code ?? '';
-  const map: Record<string, string> = {
-    'auth/invalid-credential': 'Correo o contraseña incorrectos.',
-    'auth/wrong-password': 'Correo o contraseña incorrectos.',
-    'auth/user-not-found': 'Correo o contraseña incorrectos.',
-    'auth/invalid-email': 'Escribe un correo válido.',
-    'auth/email-already-in-use': 'Ya existe una cuenta con ese correo. Inicia sesión.',
-    'auth/weak-password': 'La contraseña debe tener al menos 6 caracteres.',
-    'auth/too-many-requests': 'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.',
-    'auth/network-request-failed': 'Sin conexión. Revisa tu internet.',
-    'auth/operation-not-allowed': 'En Firebase falta activar el acceso con correo y contraseña (Authentication → Sign-in method).',
-    'permission-denied': 'Firebase negó el permiso: revisa que las reglas de Firestore estén publicadas.',
-  };
-  return new Error(map[code] ?? (e instanceof Error ? e.message : 'No se pudo completar la operación.'));
+  const m = (e as { message?: string })?.message ?? '';
+  if (/invalid login credentials/i.test(m)) return new Error('Correo o contraseña incorrectos.');
+  if (/already registered|already been registered/i.test(m)) return new Error('Ya existe una cuenta con ese correo. Inicia sesión.');
+  if (/password should be at least|weak password/i.test(m)) return new Error('La contraseña debe tener al menos 6 caracteres.');
+  if (/invalid.*email|unable to validate email/i.test(m)) return new Error('Escribe un correo válido.');
+  if (/email not confirmed/i.test(m)) return new Error('Falta confirmar el correo. En Supabase desactiva «Confirm email» (Authentication → Providers → Email) o abre el enlace que llegó al correo.');
+  if (/rate limit|too many/i.test(m)) return new Error('Demasiados intentos. Espera unos minutos e inténtalo de nuevo.');
+  if (/signups not allowed|signup is disabled/i.test(m)) return new Error('En Supabase están desactivados los registros (Authentication → Sign In / Providers).');
+  return new Error(friendlyDb(e as { message?: string; code?: string }));
 }
 
-/** Se llama antes de pintar: restaura la sesión de Firebase si ya había una. */
+/** Se llama antes de pintar: restaura la sesión de Supabase si ya había una. */
 export async function initAuth(): Promise<void> {
   if (!cloudEnabled) return;
   try {
-    await fbAuth.authStateReady();
-    const fu = fbAuth.currentUser;
-    if (fu) cloudUser = await loadProfile(fu.uid, fu.email ?? '', false);
+    const { data } = await supabase.auth.getSession();
+    const su = data.session?.user;
+    if (su) cloudUser = await loadProfile(su.id, su.email ?? '', false);
   } catch (e) {
     console.warn('No se pudo restaurar la sesión', e);
   }
-  onAuthStateChanged(fbAuth, (fu) => {
-    // Cierre de sesión desde otra pestaña o sesión vencida.
-    if (!fu && cloudUser) {
+  supabase.auth.onAuthStateChange((event) => {
+    // Cierre de sesión desde otra pestaña o sesión vencida (sin llamar a Supabase aquí dentro).
+    if (event === 'SIGNED_OUT' && cloudUser) {
       cloudUser = null;
       Hub.dispatch('auth', { event: 'signedOut' });
       emit();
@@ -117,9 +112,13 @@ export async function localSignUp(email: string, password: string, tech: boolean
 
   if (cloudEnabled) {
     try {
-      const cred = await createUserWithEmailAndPassword(fbAuth, e, password);
-      const u = profileOf(cred.user.uid, e, { email: e, name, groups: tech ? ['Tecnicos'] : [], enabled: true });
-      await setDoc(doc(fs, 'users', u.sub), { email: u.email, name: u.name, groups: u.groups, createdAt: u.createdAt, enabled: true });
+      const { data, error } = await supabase.auth.signUp({ email: e, password });
+      if (error) throw error;
+      if (!data.user) throw new Error('No se pudo crear la cuenta.');
+      if (!data.session) throw new Error('Cuenta creada, pero falta confirmar el correo. Abre el enlace que llegó a tu correo, o en Supabase desactiva «Confirm email» (Authentication → Providers → Email).');
+      const u = profileOf(data.user.id, e, { email: e, name, groups: tech ? ['Tecnicos'] : [], enabled: true });
+      const r = await supabase.from('profiles').insert({ id: u.sub, email: u.email, name: u.name, groups: u.groups, enabled: true });
+      if (r.error) throw r.error;
       cloudUser = u;
     } catch (ex) {
       throw friendly(ex);
@@ -153,14 +152,15 @@ export async function localSignIn(email: string, password: string, tech: boolean
 
   if (cloudEnabled) {
     try {
-      const cred = await signInWithEmailAndPassword(fbAuth, e, password);
-      cloudUser = await loadProfile(cred.user.uid, e, tech); // por el acceso de técnico, la cuenta se agrega al grupo "Tecnicos"
+      const { data, error } = await supabase.auth.signInWithPassword({ email: e, password });
+      if (error) throw error;
+      cloudUser = await loadProfile(data.user.id, e, tech); // por el acceso de técnico, la cuenta se agrega al grupo "Tecnicos"
     } catch (ex) {
       throw friendly(ex);
     }
     if (!cloudUser.enabled) {
       cloudUser = null;
-      await fbSignOut(fbAuth);
+      await supabase.auth.signOut();
       throw new Error('Esta cuenta está desactivada.');
     }
     Hub.dispatch('auth', { event: 'signedIn' });
@@ -185,7 +185,7 @@ export async function signOut(): Promise<void> {
   if (cloudEnabled) {
     cloudUser = null;
     try {
-      await fbSignOut(fbAuth);
+      await supabase.auth.signOut();
     } catch {
       /* ya estaba cerrada */
     }
@@ -223,7 +223,8 @@ export async function fetchUserAttributes(): Promise<{ email?: string; name?: st
 /** Ajusta nombre/estado de otro usuario (solo técnico). */
 export async function adminUpdateUser(sub: string, patch: { name?: string }): Promise<boolean> {
   if (cloudEnabled) {
-    await updateDoc(doc(fs, 'users', sub), patch);
+    const { error } = await supabase.from('profiles').update(patch).eq('id', sub);
+    if (error) throw new Error(friendlyDb(error));
     return true;
   }
   const users = loadUsers();
@@ -236,8 +237,9 @@ export async function adminUpdateUser(sub: string, patch: { name?: string }): Pr
 
 export async function adminListUsers(): Promise<LocalUser[]> {
   if (cloudEnabled) {
-    const snap = await getDocs(collection(fs, 'users'));
-    return snap.docs.map((d) => profileOf(d.id, '', d.data()));
+    const { data, error } = await supabase.from('profiles').select('*');
+    if (error) throw new Error(friendlyDb(error));
+    return (data ?? []).map((d: Record<string, any>) => profileOf(d.id, '', d));
   }
   return loadUsers();
 }

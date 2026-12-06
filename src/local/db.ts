@@ -78,12 +78,12 @@ export function initDb(): Promise<void> {
   return ready;
 }
 
-/** Modo nube: las filas vienen de Firestore y no se guardan en IndexedDB. */
+/** Modo nube: las filas vienen de Supabase y no se guardan en IndexedDB. */
 let cloudMode = false;
 export const setCloudMode = (v: boolean) => {
   cloudMode = v;
 };
-/** Reemplaza las filas en memoria sin persistirlas (lo usa la sincronización con Firestore). */
+/** Reemplaza las filas en memoria sin persistirlas (lo usa la sincronización con la nube). */
 export function setRowsMem(model: string, rows: Row[]) {
   rowsMem.set(model, rows);
 }

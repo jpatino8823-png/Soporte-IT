@@ -125,7 +125,7 @@ public class AppUpdatePlugin extends Plugin {
         }
     }
 
-    /** Guarda la sesión de Firebase para poder avisar con la app cerrada. */
+    /** Guarda la sesión de la nube (ya no se usa con Supabase) para poder avisar con la app cerrada. */
     @PluginMethod
     public void setSession(PluginCall call) {
         android.content.SharedPreferences.Editor e = getContext().getSharedPreferences(UpdateCheckService.PREFS, Context.MODE_PRIVATE).edit();

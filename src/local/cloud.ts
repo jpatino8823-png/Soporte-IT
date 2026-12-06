@@ -1,40 +1,37 @@
 /**
- * Conexión con Firebase (Auth + Firestore + Storage). Solo se activa si hay configuración en src/firebaseConfig.ts.
- * Los datos de cada modelo se mantienen en una caché en memoria sincronizada con Firestore (onSnapshot),
- * de modo que el resto de la app lee igual que en el modo local.
+ * Conexión con Supabase (Auth + PostgreSQL + Storage). Solo se activa si hay configuración en src/supabaseConfig.ts.
+ * Todos los modelos viven en la tabla `rows` (model, id, data jsonb). Cada modelo se mantiene en una caché en memoria
+ * sincronizada con la base (lectura inicial + Realtime), de modo que el resto de la app lee igual que en el modo local.
  */
-import { initializeApp, type FirebaseApp } from 'firebase/app';
-import { getAuth, type Auth } from 'firebase/auth';
-import { collection, initializeFirestore, onSnapshot, query, where, type Firestore } from 'firebase/firestore';
-import { getStorage, type FirebaseStorage } from 'firebase/storage';
-import { firebaseConfig } from '../firebaseConfig';
-import { setRowsMem, type Row } from './db';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { supabaseConfig } from '../supabaseConfig';
+import { getRows, setRowsMem, type Row } from './db';
 
 const env = import.meta.env as Record<string, string | undefined>;
 export const cfg = {
-  apiKey: env.VITE_FIREBASE_API_KEY || firebaseConfig.apiKey,
-  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || firebaseConfig.authDomain,
-  projectId: env.VITE_FIREBASE_PROJECT_ID || firebaseConfig.projectId,
-  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || firebaseConfig.storageBucket,
-  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || firebaseConfig.messagingSenderId,
-  appId: env.VITE_FIREBASE_APP_ID || firebaseConfig.appId,
+  url: (env.VITE_SUPABASE_URL || supabaseConfig.url).trim().replace(/\/+$/, ''),
+  anonKey: (env.VITE_SUPABASE_ANON_KEY || supabaseConfig.anonKey).trim(),
 };
+export const cloudEnabled = !!(cfg.url && cfg.anonKey);
+/** Nombre corto del proyecto (para mostrarlo). */
+export const projectRef = (() => {
+  try {
+    return new URL(cfg.url).hostname.split('.')[0];
+  } catch {
+    return cfg.url;
+  }
+})();
 
-export const cloudEnabled = !!(cfg.apiKey && cfg.projectId);
+export const BUCKET = 'archivos';
 
-let app: FirebaseApp | undefined;
-export let fbAuth: Auth;
-export let fs: Firestore;
-export let fbStorage: FirebaseStorage;
+export let supabase: SupabaseClient;
 if (cloudEnabled) {
-  app = initializeApp(cfg);
-  fbAuth = getAuth(app);
-  // Detección automática de long polling: ayuda detrás de proxies e iframes (vista previa de AI Studio).
-  fs = initializeFirestore(app, { ignoreUndefinedProperties: true, experimentalAutoDetectLongPolling: true });
-  fbStorage = getStorage(app);
+  supabase = createClient(cfg.url, cfg.anonKey, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+  });
 }
 
-// ── Quién puede LEER qué (debe coincidir con firebase/firestore.rules) ──
+// ── Quién puede LEER qué (debe coincidir con supabase/schema.sql) ──
 export const OWNER_FIELD = new Set(['Ticket', 'PushSubscription', 'ChatMessage']); // dueño = campo "owner"
 export const TICKET_OWNER = new Set(['Comment', 'Quote', 'QuoteResponse', 'Notice', 'Photo', 'Invoice', 'WorkOrder', 'RemoteAccess', 'ServiceSignature']);
 export const PUBLIC_READ = new Set(['TechStatus', 'TechProfile']);
@@ -50,6 +47,7 @@ export function readScope(model: string, u: U): Scope {
   if (TICKET_OWNER.has(model)) return { field: 'ticketOwner', value: u.sub };
   return null;
 }
+const colOf = (field: string) => (field === 'ticketOwner' ? 'ticket_owner' : 'owner');
 
 // ── Sincronización de colecciones ──
 export type SyncEvent = { kind: 'create' | 'update' | 'delete'; row: Row };
@@ -57,6 +55,72 @@ let handler: (model: string, events: SyncEvent[]) => void = () => undefined;
 export const setSyncHandler = (fn: typeof handler) => {
   handler = fn;
 };
+
+const PAGE = 1000;
+async function fetchAll(model: string, scope: Scope): Promise<Row[]> {
+  const out: Row[] = [];
+  for (let from = 0; ; from += PAGE) {
+    let q = supabase
+      .from('rows')
+      .select('data')
+      .eq('model', model)
+      .order('id')
+      .range(from, from + PAGE - 1);
+    if (scope && 'field' in scope) q = q.eq(colOf(scope.field), scope.value);
+    const { data, error } = await q;
+    if (error) throw error;
+    const page = (data ?? []).map((r: { data: Row }) => r.data);
+    out.push(...page);
+    if (page.length < PAGE) break;
+  }
+  return out;
+}
+
+/** Aplica una fila (creada/cambiada aquí o en otro dispositivo) a la caché. Si ya estaba igual, no hace nada. */
+export function applyRow(model: string, row: Row) {
+  const rows = getRows(model);
+  const i = rows.findIndex((r) => r.id === row.id);
+  if (i >= 0 && rows[i].updatedAt && rows[i].updatedAt === row.updatedAt) return;
+  setRowsMem(model, i >= 0 ? rows.map((r, k) => (k === i ? row : r)) : [...rows, row]);
+  handler(model, [{ kind: i >= 0 ? 'update' : 'create', row }]);
+}
+
+export function removeRowLocal(model: string, id: string) {
+  const rows = getRows(model);
+  const cur = rows.find((r) => r.id === id);
+  if (!cur) return;
+  setRowsMem(model, rows.filter((r) => r.id !== id));
+  handler(model, [{ kind: 'delete', row: cur }]);
+}
+
+const dbRow = (model: string, row: Row) => ({
+  model,
+  id: row.id,
+  data: row,
+  owner: typeof row.owner === 'string' ? row.owner : null,
+  ticket_owner: typeof row.ticketOwner === 'string' ? row.ticketOwner : null,
+});
+
+/** Guarda (crea o reemplaza) una fila. Lanza error si la base la rechaza. */
+export async function cloudUpsert(model: string, row: Row) {
+  const { error } = await supabase.from('rows').upsert(dbRow(model, row), { onConflict: 'model,id' });
+  if (error) throw new Error(friendlyDb(error));
+  applyRow(model, row);
+}
+
+export async function cloudDelete(model: string, id: string) {
+  const { error } = await supabase.from('rows').delete().eq('model', model).eq('id', id);
+  if (error) throw new Error(friendlyDb(error));
+  removeRowLocal(model, id);
+}
+
+export function friendlyDb(e: { message?: string; code?: string }): string {
+  const m = e.message ?? '';
+  if (e.code === '42501' || /row-level security|permission denied/i.test(m)) return 'La base de datos negó el permiso: revisa que `supabase/schema.sql` esté ejecutado y que tu usuario sea técnico.';
+  if (e.code === 'PGRST205' || e.code === '42P01' || /could not find the table|does not exist/i.test(m)) return 'Faltan las tablas en Supabase: ejecuta `supabase/schema.sql` en el SQL Editor.';
+  if (/failed to fetch|network/i.test(m)) return 'Sin conexión. Revisa tu internet.';
+  return m || 'No se pudo completar la operación.';
+}
 
 const subs = new Map<string, { unsub: () => void; first: Promise<void> }>();
 
@@ -70,37 +134,51 @@ export function ensureSync(model: string, u: U): Promise<void> {
     setRowsMem(model, []);
     return s.first;
   }
-  const col = collection(fs, model);
-  const q = 'all' in scope ? col : query(col, where(scope.field, '==', scope.value));
-  let initial = true;
   let done!: () => void;
   const first = new Promise<void>((r) => (done = r));
-  const unsub = onSnapshot(
-    q,
-    (snap) => {
-      setRowsMem(
-        model,
-        snap.docs.map((d) => ({ ...d.data(), id: d.id }) as Row),
-      );
-      const events: SyncEvent[] = initial
-        ? []
-        : snap.docChanges().map((c) => ({
-            kind: c.type === 'added' ? 'create' : c.type === 'modified' ? 'update' : 'delete',
-            row: { ...c.doc.data(), id: c.doc.id } as Row,
-          }));
-      initial = false;
-      done();
-      handler(model, events);
-    },
-    (err) => {
+  let alive = true;
+
+  const load = async () => {
+    try {
+      const rows = await fetchAll(model, scope);
+      if (!alive) return;
+      setRowsMem(model, rows);
+    } catch (err) {
       console.warn(`No se pudo leer ${model}:`, err);
-      setRowsMem(model, []);
-      initial = false;
-      done();
-      handler(model, []);
+      if (alive && !getRows(model).length) setRowsMem(model, []);
+    }
+    done();
+    if (alive) handler(model, []); // lista completa nueva: se vuelven a pintar las pantallas
+  };
+  void load();
+
+  // Cambios en vivo (de este u otros dispositivos). Realtime respeta las políticas RLS: cada usuario solo recibe lo suyo.
+  let subscribedOnce = false;
+  const channel = supabase
+    .channel(`rows-${model}-${Math.random().toString(36).slice(2, 8)}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'rows', filter: `model=eq.${model}` }, (p: any) => {
+      if (!alive) return;
+      if (p.eventType === 'DELETE') {
+        const id = p.old?.id;
+        if (typeof id === 'string') removeRowLocal(model, id);
+        return;
+      }
+      const row = p.new?.data as Row | undefined;
+      if (row && typeof row.id === 'string') applyRow(model, row);
+    })
+    .subscribe((status: string) => {
+      if (status !== 'SUBSCRIBED') return;
+      if (subscribedOnce) void load(); // se reconectó: recupera lo que se pudo perder
+      subscribedOnce = true;
+    });
+
+  subs.set(model, {
+    unsub: () => {
+      alive = false;
+      void supabase.removeChannel(channel);
     },
-  );
-  subs.set(model, { unsub, first });
+    first,
+  });
   return first;
 }
 

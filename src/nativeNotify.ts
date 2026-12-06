@@ -1,7 +1,6 @@
 // Notificaciones del sistema en la app de Android. La API del navegador (Notification) no existe dentro de la app,
 // por eso los avisos pasan por el componente nativo "AppUpdate" (ver native/android/AppUpdatePlugin.java).
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import { cloudEnabled, cfg, fbAuth } from './local/cloud';
 import { currentUser, onSessionChange } from './local/auth';
 
 type Bridge = {
@@ -44,9 +43,8 @@ export function startNativeBridge() {
     try {
       const u = currentUser();
       if (!u) return void b.clearSession().catch(() => undefined);
-      const fu = cloudEnabled ? fbAuth.currentUser : null;
-      if (!fu?.refreshToken) return; // modo local: los datos solo existen en este teléfono
-      void b.setSession({ apiKey: cfg.apiKey, projectId: cfg.projectId, refreshToken: fu.refreshToken, uid: u.sub, tech: u.groups.includes('Tecnicos') }).catch(() => undefined);
+      // Los avisos con la app CERRADA dependían de la versión con Firebase; con Supabase no están disponibles (solo con la app abierta).
+      void b.clearSession().catch(() => undefined);
     } catch {
       /* sin sesión */
     }

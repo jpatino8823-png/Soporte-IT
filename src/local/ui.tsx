@@ -1,5 +1,5 @@
 /**
- * Reemplazo de @aws-amplify/ui-react (Authenticator y useAuthenticator): cuentas de Firebase o locales.
+ * Reemplazo de @aws-amplify/ui-react (Authenticator y useAuthenticator): cuentas de Supabase o locales.
  * Reutiliza las clases del diseño original para que la pantalla de acceso se vea igual.
  */
 import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react';
