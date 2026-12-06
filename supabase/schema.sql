@@ -132,3 +132,17 @@ begin
 end $$;
 revoke all on function public.alerts_since(text, text) from public;
 grant execute on function public.alerts_since(text, text) to anon, authenticated;
+
+-- ── Permisos de las tablas (GRANT) ───────────────────────────────────────────
+-- Los proyectos nuevos de Supabase ya no dan permisos automáticos a las tablas del esquema public.
+-- Sin esto aparece «permission denied for table …» aunque las políticas RLS estén bien. Es seguro repetirlo.
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on public.profiles      to authenticated;
+grant select, insert, update, delete on public.rows          to authenticated;
+grant select, insert, update, delete on public.alert_devices to authenticated;
+grant select, insert                 on public.rows          to anon;   -- lectura pública (TechProfile/TechStatus) y cotizaciones de visitantes
+grant execute on function public.is_tech()                    to anon, authenticated;
+grant execute on function public.alerts_since(text, text)     to anon, authenticated;
+
+-- ── Convertir una cuenta en técnico (cámbiala por TU correo y ejecuta solo esta línea si hace falta) ──
+-- update public.profiles set groups = '{Tecnicos}' where email = 'tucorreo@gmail.com';

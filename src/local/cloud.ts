@@ -131,7 +131,7 @@ export async function cloudDelete(model: string, id: string) {
 
 export function friendlyDb(e: { message?: string; code?: string }): string {
   const m = e.message ?? '';
-  if (e.code === '42501' || /row-level security|permission denied/i.test(m)) return 'La base de datos negó el permiso: revisa que `supabase/schema.sql` esté ejecutado y que tu usuario sea técnico.';
+  if (e.code === '42501' || /row-level security|permission denied/i.test(m)) return `La base de datos negó el permiso (${m || e.code}). Ejecuta de nuevo supabase/schema.sql completo (incluye los GRANT) y entra con «Soy técnico».`;
   if (e.code === 'PGRST205' || e.code === '42P01' || /could not find the table|does not exist/i.test(m)) return 'Faltan las tablas en Supabase: ejecuta `supabase/schema.sql` en el SQL Editor.';
   if (/invalid path specified/i.test(m)) return 'La URL de Supabase está mal: en src/supabaseConfig.ts debe ser solo https://TUPROYECTO.supabase.co (sin /rest/v1 ni nada después).';
   if (/invalid api key|no api key/i.test(m)) return 'La clave de Supabase está mal: copia la clave «anon public» o «Publishable» completa (no la service_role).';
