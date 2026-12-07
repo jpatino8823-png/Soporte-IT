@@ -50,6 +50,24 @@ que el usuario toque «Instalar»; la primera vez también pide permitir «insta
 También puedes generarlo en tu PC con Android Studio: `npm install`, `npm run android:add` (una vez), `npm run android:sync`,
 `npm run android:open` y Build → Build APK.
 
+## NetScan (escáner de red)
+
+NetScan es **otro APK** (`com.tekno.netscan`, proyecto aparte con su propio `build.yml`). Debe vivir en **su propio repositorio público**
+de GitHub: si se mezcla con este, las dos apps se pisan las Releases (ambas usan `build-N`). Escribe ese repositorio en `NETSCAN_REPO`
+de `src/config.ts`. En **Escaneo de red → NetScan**: «Abrir NetScan» la abre si está instalada o lleva a su descarga; «Compartir descarga» envía el enlace.
+Tras cambiar `scripts/android-setup.sh`, el APK debe recompilarse (declara a NetScan para poder detectarla).
+
+## Compartir la aplicación
+
+Módulo **Tarjeta → Compartir la aplicación** (y pantalla de inicio): enlace, código QR, WhatsApp y menú de compartir del teléfono.
+- **APK Android:** el APK lo compila GitHub (sección B) y queda en **Releases**; la app comparte el enlace de descarga del último.
+  Escribe tu repositorio en `GITHUB_REPO` de `src/config.ts` (`'usuario/repositorio'`) si compartes desde la versión web.
+  El repositorio debe ser **público** para que cualquiera pueda descargar sin cuenta de GitHub.
+- **Web / iPhone:** dentro del APK la dirección propia es `https://localhost` y no sirve; escribe la dirección pública de tu web en
+  `WEB_APP_URL` de `src/config.ts` (por ejemplo `'https://soporte.midominio.com/'`).
+- No se puede adjuntar el archivo .apk dentro de WhatsApp desde la app (Android no lo permite desde el WebView); se comparte el
+  enlace, y quien lo abre descarga e instala (debe permitir «instalar apps desconocidas»).
+
 ## iPhone y iPad
 
 No hay APK para iPhone (una app nativa exige una Mac y la cuenta de Apple Developer, ~99 USD/año). Se usa como **app web instalada**:

@@ -9,6 +9,17 @@ export const BUSINESS = {
 };
 
 // Número de Kuara al que el cliente envía el pago. Sale en las cotizaciones cuando la forma de pago es Kuara.
+// Dirección PÚBLICA de la versión web de la app (la de Netlify/Amplify/GitHub Pages, con https). Se usa para compartir el enlace
+// y el código QR desde el APK, donde la dirección propia (https://localhost) no sirve. Ejemplo: 'https://soporte.midominio.com/'
+export const WEB_APP_URL = '';
+// Repositorio de GitHub donde se compila el APK ('usuario/repositorio'). Sirve para el enlace de descarga del APK al compartir.
+// Si se compila con GitHub Actions se toma solo; ponlo aquí si compartes desde la versión web.
+export const GITHUB_REPO = '';
+
+// Repositorio de GitHub donde se compila la app NetScan ('usuario/repositorio', debe ser público). Se usa para abrir su descarga
+// desde el módulo «Escaneo de red» cuando NetScan no está instalada. NetScan va en su PROPIO repositorio (no mezclar con este).
+export const NETSCAN_REPO = '';
+
 export const KUARA_NUMBER = '63516480';
 
 // Cuentas ACH predeterminadas: se usan solo si el técnico aún no ha guardado ninguna en "Cuentas ACH".

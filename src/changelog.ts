@@ -14,6 +14,8 @@ export const CHANGELOG: ChangeEntry[] = [
     changes: [
       'La nube pasa de Firebase a Supabase (plan gratuito, sin tarjeta): cuentas, base de datos PostgreSQL, archivos y cambios en vivo. Guía en el README, sección C, y script `supabase/schema.sql`.',
       'Nueva insignia «Base de datos» en la barra del técnico: dice si la app está conectada, si faltan las tablas o si está en modo local.',
+      'Se quitó Fing. Nuevo acceso directo «Abrir NetScan» en Escaneo de red: abre la app NetScan (APK propio, com.tekno.netscan) y, si no está instalada, su descarga en GitHub (NETSCAN_REPO en src/config.ts).',
+      'Compartir corregido: el APK ya comparte con el menú de Android (antes fallaba), WhatsApp abre bien y la pantalla «Compartir la aplicación» (dentro de Tarjeta y en el inicio) ofrece el enlace web, el enlace de descarga del APK más reciente y su código QR. Configura WEB_APP_URL y GITHUB_REPO en src/config.ts.',
       'Compatible con iPhone y iPad como app instalable (Safari → Compartir → Añadir a pantalla de inicio): ícono propio, márgenes de la muesca, sin zoom al escribir y guía de instalación dentro de la app.',
       'Tarjeta digital: descargar como imagen (PNG), descargar como PDF e imprimir (en el APK abre el menú de compartir con el PDF).',
       'Notificaciones con la app cerrada funcionando con Supabase: cada ~15 minutos el teléfono revisa solicitudes, mensajes, cotizaciones y avisos nuevos. Vuelve a ejecutar supabase/schema.sql (agrega la tabla alert_devices y la función alerts_since).',
@@ -30,7 +32,7 @@ export const CHANGELOG: ChangeEntry[] = [
       'La app solo ve la carpeta que ella misma crea en Drive (permiso drive.file), no el resto de tus archivos.',
       'Nuevo botón «Guardar copia en Drive (sin configurar nada)»: abre el menú de compartir del teléfono para guardar el respaldo en Drive sin ninguna configuración de Google.',
       'El diagnóstico de avisos (Versiones) ahora distingue la app de Android: ya no marca como error el service worker, el permiso del navegador ni la clave VAPID, que solo sirven para la web.',
-      'Módulo «Escaneo de red»: nuevo acceso directo «Abrir Fing» (Fing Network Tools); si no está instalada, abre su página en Google Play.',
+      'Módulo «Escaneo de red»: acceso directo a la app NetScan (reemplaza el de Fing).',
       'Nuevo ícono de la app (hexágono azul con la T): se ve en el celular al instalar el APK y como ícono de la web instalada.',
       'Corregido: el APK ya compila (faltaba copiar AppNotifier y BackgroundAlerts al proyecto Android).',
     ],

@@ -80,6 +80,41 @@ public class AppUpdatePlugin extends Plugin {
         }
     }
 
+    /** Menú de compartir del teléfono con un texto (enlace de la app, mensaje…). */
+    @PluginMethod
+    public void shareText(PluginCall call) {
+        try {
+            Intent i = new Intent(Intent.ACTION_SEND);
+            i.setType("text/plain");
+            i.putExtra(Intent.EXTRA_SUBJECT, call.getString("title", ""));
+            i.putExtra(Intent.EXTRA_TEXT, call.getString("text", ""));
+            Intent chooser = Intent.createChooser(i, call.getString("title", "Compartir"));
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(chooser);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("No se pudo abrir el menú de compartir: " + e.getMessage());
+        }
+    }
+
+    /** Abre un enlace http(s) en el navegador o la app que corresponda (WhatsApp, Chrome, GitHub…). */
+    @PluginMethod
+    public void openUrl(PluginCall call) {
+        String url = call.getString("url", "");
+        if (!url.startsWith("https://") && !url.startsWith("http://")) {
+            call.reject("Enlace no válido.");
+            return;
+        }
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("No se pudo abrir el enlace: " + e.getMessage());
+        }
+    }
+
     /** Muestra una notificación del sistema (con la app abierta o en segundo plano). */
     @PluginMethod
     public void notify(PluginCall call) {
@@ -90,7 +125,7 @@ public class AppUpdatePlugin extends Plugin {
         call.resolve();
     }
 
-    /** Abre otra app por su paquete; si no está instalada abre su ficha de Google Play. Resuelve {opened:boolean}. */
+    /** Abre otra app por su paquete; si no está instalada abre «fallbackUrl» (si se da) o su ficha de Google Play. Resuelve {opened:boolean}. */
     @PluginMethod
     public void openApp(PluginCall call) {
         String pkg = call.getString("package", "");
@@ -109,6 +144,15 @@ public class AppUpdatePlugin extends Plugin {
                 return;
             }
             Intent store;
+            String fallback = call.getString("fallbackUrl", "");
+            if (fallback.startsWith("https://")) {
+                store = new Intent(Intent.ACTION_VIEW, Uri.parse(fallback));
+                store.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(store);
+                out.put("opened", false);
+                call.resolve(out);
+                return;
+            }
             try {
                 store = new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + pkg));
                 store.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

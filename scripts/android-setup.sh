@@ -33,8 +33,8 @@ if ! grep -q "UpdateCheckService" "$MANIFEST"; then
   sed -i 's#</application>#    <service android:name="com.soporteit.cctv.UpdateCheckService" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />\n    <receiver android:name="com.soporteit.cctv.UpdateBootReceiver" android:exported="true"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter></receiver>\n    </application>#' "$MANIFEST"
 fi
 
-# Permite saber si Fing está instalado (Android 11+ exige declarar el paquete)
-grep -q "com.overlook.android.fing" "$MANIFEST" || sed -i 's#<application#<queries><package android:name="com.overlook.android.fing" /></queries>\n    <application#' "$MANIFEST"
+# Permite saber si NetScan está instalada (Android 11+ exige declarar el paquete)
+grep -q "com.tekno.netscan" "$MANIFEST" || sed -i 's#<application#<queries><package android:name="com.tekno.netscan" /></queries>\n    <application#' "$MANIFEST"
 
 # Google Play Services (autorización de Google Drive para los respaldos)
 GRADLE_APP=android/app/build.gradle

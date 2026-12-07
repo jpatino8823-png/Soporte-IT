@@ -1,10 +1,12 @@
 import { useTechProfile } from './techProfile';
 import { businessLabel, getTechProfile } from './techProfileStore';
 import { useEffect, useMemo, useState } from 'react';
-import { BUSINESS, waLink } from './config';
+import { BUSINESS, WEB_APP_URL, waLink } from './config';
 import { makeQr } from './qr';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { buildCardPdf } from './pdf';
+import { openExternal, shareText as shareTextNative } from './shareLink';
+import ShareApp from './ShareApp';
 
 // Tarjeta de presentación digital de Tekno Soluciones: se arma como SVG para verla, compartirla, descargarla o imprimirla.
 
@@ -47,7 +49,8 @@ const SERVICES = [
   },
 ];
 
-const appUrl = () => `${window.location.origin}${import.meta.env.BASE_URL}`;
+// Dentro del APK la dirección propia es https://localhost (no sirve): se usa la dirección pública de WEB_APP_URL (src/config.ts).
+const appUrl = () => (WEB_APP_URL ? (WEB_APP_URL.endsWith('/') ? WEB_APP_URL : `${WEB_APP_URL}/`) : `${window.location.origin}${import.meta.env.BASE_URL}`);
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const qrContent = (s: Settings) =>
@@ -272,6 +275,11 @@ export default function BusinessCard({ onBack }: { onBack: () => void }) {
   const share = async () => {
     try {
       const blob = await toPng(svg);
+      if (isNative()) {
+        // El WebView de Android no comparte archivos con navigator.share: se usa el menú nativo (WhatsApp, Drive, correo…).
+        await saveFile(blob, 'tarjeta-tekno-soluciones.png', 'image/png', BUSINESS.name, shareText);
+        return;
+      }
       const file = new File([blob], 'tarjeta-tekno-soluciones.png', { type: 'image/png' });
       if (navigator.canShare?.({ files: [file] })) {
         await navigator.share({ files: [file], title: BUSINESS.name, text: shareText });
@@ -283,7 +291,9 @@ export default function BusinessCard({ onBack }: { onBack: () => void }) {
       }
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return;
-      flash('No se pudo compartir. Prueba con "Descargar imagen".');
+      // Último recurso: compartir solo el texto con los datos de contacto.
+      const r = await shareTextNative(BUSINESS.name, shareText);
+      flash(r === 'copied' ? 'Texto copiado: pégalo donde quieras compartirlo.' : r === 'failed' ? 'No se pudo compartir. Prueba con "Descargar imagen".' : '');
     }
   };
 
@@ -324,9 +334,7 @@ export default function BusinessCard({ onBack }: { onBack: () => void }) {
           <h3 style={{ marginTop: 0 }}>Compartir tarjeta</h3>
           <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
             <button onClick={share}>📤 Compartir</button>
-            <a className="btn-link" href={`https://wa.me/?text=${encodeURIComponent(shareText)}`} target="_blank" rel="noreferrer">
-              <button type="button" className="ghost">💬 Por WhatsApp</button>
-            </a>
+            <button type="button" className="ghost" onClick={() => void openExternal(`https://wa.me/?text=${encodeURIComponent(shareText)}`)}>💬 Por WhatsApp</button>
             <button className="ghost" onClick={download}>🖼️ Descargar imagen (PNG)</button>
             <button className="ghost" onClick={downloadPdf}>📄 Descargar PDF</button>
             <button className="ghost" onClick={print}>🖨️ Imprimir</button>
@@ -337,6 +345,11 @@ export default function BusinessCard({ onBack }: { onBack: () => void }) {
               {msg}
             </p>
           )}
+        </div>
+
+        <div className="card">
+          <h3 style={{ marginTop: 0 }}>Compartir la aplicación</h3>
+          <ShareApp />
         </div>
 
         <div className="card">

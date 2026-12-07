@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { classify, DETAIL_PORTS, DISCOVERY_PORTS, ipToInt, parseRange, portLabel, suggestRange, vendorOf } from './netscan/net';
 import { nativeScan, type HostResult, type NetInfo } from './netscan/native';
-import FingCard from './FingCard';
+import NetScanCard from './NetScanCard';
 import { clearScans, deviceKey, diffScans, loadNames, loadScans, saveName, saveScan, type SavedHost, type SavedScan } from './netscan/history';
 
 // Módulo del técnico: escaneo de la red local (equipos encendidos, puertos abiertos y tipo probable de equipo).
@@ -176,7 +176,7 @@ export default function NetScan() {
 
   return (
     <div>
-      <FingCard />
+      <NetScanCard />
       <div className="card">
         <h2 style={{ marginTop: 0 }}>🛰️ Escaneo de red</h2>
         <div className="ns-info">
